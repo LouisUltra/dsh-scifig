@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260pt" height="190pt" viewBox="0 0 260 190">
+  <defs>
+    <clipPath id="plot-area">
+      <rect x="44" y="24" width="198" height="126"/>
+    </clipPath>
+  </defs>
+  <rect x="0" y="0" width="260" height="190" fill="#ffffff"/>
+  <text x="143" y="15" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="8pt" font-weight="600" fill="#111111">Cell Viability at 24 h</text>
+  <g stroke="#222222" stroke-width="0.7">
+    <line x1="44" y1="150" x2="242" y2="150"/>
+    <line x1="44" y1="24" x2="44" y2="150"/>
+  </g>
+  <g clip-path="url(#plot-area)">
+    <rect x="66" y="34" width="32" height="116" fill="#0072B2" fill-opacity="0.75" stroke="#111111" stroke-width="0.6"/>
+    <rect x="127" y="46" width="32" height="104" fill="#D55E00" fill-opacity="0.75" stroke="#111111" stroke-width="0.6"/>
+    <rect x="188" y="60" width="32" height="90" fill="#009E73" fill-opacity="0.75" stroke="#111111" stroke-width="0.6"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="7pt" fill="#333333">
+    <text x="82" y="162" text-anchor="middle">Control</text>
+    <text x="143" y="162" text-anchor="middle">DrugA</text>
+    <text x="204" y="162" text-anchor="middle">DrugB</text>
+    <text x="38" y="152" text-anchor="end">0</text>
+    <text x="38" y="90" text-anchor="end">50</text>
+    <text x="38" y="32" text-anchor="end">100</text>
+  </g>
+  <text x="143" y="179" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="8pt" fill="#111111">Treatment group (n=3)</text>
+  <text x="14" y="87" text-anchor="middle" transform="rotate(-90 14 87)" font-family="Arial, Helvetica, sans-serif" font-size="8pt" fill="#111111">Viability (%)</text>
+</svg>
