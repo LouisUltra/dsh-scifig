@@ -167,7 +167,7 @@ afterEach(() => {
 })
 
 describe('SciFig 4-tab panel UI', () => {
-  it('renders header, 4 tabs, and environment readiness rows with copyable hint', async () => {
+  it('renders header, 4 tabs, toolchain hero bar, and 1-click copy all missing commands', async () => {
     const Panel = loadPanel()
     render(React.createElement(Panel))
 
@@ -178,9 +178,11 @@ describe('SciFig 4-tab panel UI', () => {
     await waitFor(() => expect(screen.getByText('4/7')).toBeTruthy())
     expect(screen.getByText('Python 3.14.7')).toBeTruthy()
     expect(screen.getByText('python3 -m pip install matplotlib numpy scipy')).toBeTruthy()
+    expect(screen.getByLabelText('工具链分段就绪进度条')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '复制全部缺失安装命令' })).toBeTruthy()
   })
 
-  it('switches to the data tab and renders column stats and preview table', async () => {
+  it('switches to the data tab and runs real-time colorblindness simulation on palette strips & bars', async () => {
     const Panel = loadPanel()
     render(React.createElement(Panel))
     fireEvent.click(screen.getByRole('button', { name: '数据' }))
@@ -188,9 +190,21 @@ describe('SciFig 4-tab panel UI', () => {
     await waitFor(() => expect(screen.getByText('27')).toBeTruthy())
     expect(screen.getByText(/min 0\.97/)).toBeTruthy()
     expect(screen.getByText('5.42')).toBeTruthy()
+
+    const barsBefore = screen.getAllByTestId('scifig-cvd-bar')
+    expect(barsBefore.length).toBeGreaterThanOrEqual(1)
+    const normalHex = barsBefore[0]!.getAttribute('data-sim-hex')
+
+    fireEvent.click(screen.getByRole('button', { name: '红绿色弱 Deuteranopia' }))
+    const deutHex = screen.getAllByTestId('scifig-cvd-bar')[0]!.getAttribute('data-sim-hex')
+    expect(deutHex).not.toBe(normalHex)
+
+    fireEvent.click(screen.getByRole('button', { name: '灰度打印' }))
+    const grayHex = screen.getAllByTestId('scifig-cvd-bar')[0]!.getAttribute('data-sim-hex')
+    expect(grayHex).toMatch(/^#([0-9A-F]{2})\1\1$/)
   })
 
-  it('switches to figure audit tab, renders collision overlays, and triggers one-click compose', async () => {
+  it('switches to figure audit tab, supports numbered pins, spotlight fix suggestions, zoom/backdrop, presets, and compose', async () => {
     const fetchMock = mockFetch()
     const Panel = loadPanel()
     render(React.createElement(Panel))
@@ -199,9 +213,18 @@ describe('SciFig 4-tab panel UI', () => {
     await waitFor(() => expect(screen.getByText('FAIL · 60/100')).toBeTruthy())
     const overlay = screen.getByTestId('scifig-audit-overlay')
     expect(overlay.querySelectorAll('rect').length).toBeGreaterThanOrEqual(3)
+    expect(overlay.querySelector('[data-finding-pin="1"]')).toBeTruthy()
+    expect(overlay.querySelector('[data-finding-pin="2"]')).toBeTruthy()
 
-    // Click finding to highlight
+    // Click finding to spotlight & reveal actionable fix suggestion
     fireEvent.click(screen.getByText(/DrugA \(p=0\.002\)/))
+    expect(screen.getByText(/修复建议：/)).toBeTruthy()
+
+    // Test zoom, backdrop, and journal preset pills
+    fireEvent.click(screen.getByRole('button', { name: '150%' }))
+    fireEvent.click(screen.getByRole('button', { name: '网格' }))
+    fireEvent.click(screen.getByRole('button', { name: '中文学报' }))
+    expect(screen.getByText('当前对标：中文学报')).toBeTruthy()
 
     // Open multi-panel composer and click generate
     fireEvent.click(screen.getByRole('button', { name: '多面板拼图' }))
@@ -232,11 +255,12 @@ describe('SciFig 4-tab panel UI', () => {
     expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
   })
 
-  it('uses native EduWork --dsw-alias theme tokens without hardcoded dark-on-dark fallback text', () => {
+  it('uses native EduWork --dsw-alias brand & surface tokens without hardcoded dark-on-dark text or legacy chrome colors', () => {
     const source = readFileSync(BUNDLE, 'utf8')
     expect(source).toContain('var(--dsw-alias-label-primary, inherit)')
+    expect(source).toContain('var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary, #9b1c31))')
     expect(source).toContain('var(--dsw-alias-bg-layer-1, transparent)')
     expect(source).toContain('var(--dsw-alias-bg-layer-2, rgba(128,128,128,.18))')
-    expect(source).not.toMatch(/--dsh-text-primary|--dsh-surface|--dsh-border|#111827|#4b5563|#6b7280/)
+    expect(source).not.toMatch(/--dsh-text-primary|--dsh-surface|--dsh-border|#111827|#4b5563|#6b7280|#1d4ed8|#0f766e/)
   })
 })

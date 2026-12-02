@@ -5,11 +5,14 @@
  * using platform `react` (`React.createElement`) with zero build-chain lock-in.
  * Registers on `sidebar.panellist` (`id: 'scifig'`) and `main` (`key: 'scifig'`).
  *
+ * Design system: Editorial Academic Workbench (书院学术工作台), adapting natively
+ * to EduWork `--dsw-*` tokens in ECNU Liwa Crimson / DSH Blue across Light & Dark.
+ *
  * Tabs:
- *   - 环境: local plotting & vector toolchain readiness + copyable install commands
- *   - 数据: workspace CSV/TSV/JSON profiler, column schema, and preview table
- *   - 图件质检: workspace SVG gallery, sandboxed preview + interactive audit
- *              collision overlays, and one-click multi-panel SVG composition
+ *   - 环境: toolchain readiness hero bar + 2-column responsive diagnostic grid + 1-click copy all missing installs
+ *   - 数据: workspace CSV/TSV/JSON profiler + journal palette color-swatch strips + live CVD simulation switcher
+ *   - 图件质检: journal preset bar, zoom/backdrop controls, numbered SVG callout pins with bidirectional spotlight,
+ *               actionable fix suggestions, and one-click multi-panel SVG composition
  *   - 技能: bundled skills catalog + journal spec & colorblind palette reference
  */
 window.__ModuleLoader__.load({
@@ -57,113 +60,194 @@ window.__ModuleLoader__.load({
       }
     }
 
-    // ------------------------------------------------------------ Styles
+    // ------------------------------------------------------------ Design Tokens & Scoped CSS
+
+    const BRAND = 'var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary, #9b1c31))'
+    const BRAND_HOVER = 'var(--dsw-alias-button-primary-hover, #831628)'
+    const BRAND_FG = 'var(--dsw-alias-label-primary-inverted, #ffffff)'
+    const GHOST_ACTIVE_BG = 'var(--dsw-alias-button-ghost-active-fill, color-mix(in srgb, var(--dsw-alias-brand-primary, #9b1c31) 10%, transparent))'
+    const GHOST_ACTIVE_BORDER = 'var(--dsw-alias-button-ghost-active-border, var(--dsw-alias-brand-primary, #9b1c31))'
+    const FONT_SANS = 'var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Helvetica Neue", sans-serif)'
+    const FONT_MONO = 'var(--dsw-font-markdown-code-font-family, var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace))'
+
+    const SCOPED_CSS = `
+@keyframes scifig-spin { to { transform: rotate(360deg); } }
+.scifig-root { font-family: ${FONT_SANS}; color: var(--dsw-alias-label-primary, inherit); }
+.scifig-btn { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease; }
+.scifig-btn:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2, rgba(128,128,128,.38)); background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.1)); }
+.scifig-btn:focus-visible, .scifig-input:focus-visible, .scifig-select:focus-visible, .scifig-card-interactive:focus-visible {
+  outline: 2px solid ${GHOST_ACTIVE_BORDER}; outline-offset: 1px;
+}
+.scifig-btn-primary { transition: background-color 140ms ease, opacity 140ms ease, transform 120ms ease; }
+.scifig-btn-primary:hover:not(:disabled) { background: ${BRAND_HOVER} !important; }
+.scifig-card-interactive { transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease; }
+.scifig-card-interactive:hover { border-color: var(--dsw-alias-border-l2, rgba(128,128,128,.38)); }
+.scifig-env-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+.scifig-audit-layout { display: grid; grid-template-columns: minmax(300px, 1.42fr) minmax(250px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 780px) { .scifig-audit-layout { grid-template-columns: 1fr; } }
+.scifig-paper-grid {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.scifig-pin { cursor: pointer; transition: opacity 150ms ease, transform 150ms ease; }
+.scifig-pin:hover { filter: brightness(1.06); }
+.scifig-tabular { font-variant-numeric: tabular-nums; }
+`
 
     const S = {
       wrap: {
         display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0,
         fontSize: 13, color: 'var(--dsw-alias-label-primary, inherit)',
-        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Helvetica Neue", sans-serif',
+        background: 'var(--dsw-alias-bg-base, transparent)',
+        fontFamily: FONT_SANS,
       },
       head: {
-        display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px', flexWrap: 'wrap',
-        borderBottom: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.24))', flexShrink: 0,
+        display: 'flex', alignItems: 'center', gap: 10, padding: '11px 18px', flexWrap: 'wrap',
+        borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.2))', flexShrink: 0,
       },
       title: { fontSize: 14, fontWeight: 650, letterSpacing: '.01em', display: 'flex', alignItems: 'center', gap: 8 },
       badgeMuted: {
-        fontSize: 11, fontWeight: 500, padding: '2px 7px', borderRadius: 99,
+        fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 99,
         background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.12))',
         color: 'var(--dsw-alias-label-secondary, inherit)',
+        border: '1px solid var(--dsw-alias-border-l1, transparent)',
       },
       tabs: {
         display: 'flex', gap: 2, marginLeft: 'auto',
-        background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.1))', padding: 3, borderRadius: 9,
+        background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.1))',
+        border: '1px solid var(--dsw-alias-border-l1, transparent)',
+        padding: 3, borderRadius: 'var(--dsw-radius-md, 10px)',
       },
       tab: {
         border: '1px solid transparent', background: 'transparent', cursor: 'pointer', fontSize: 12.5,
         padding: '5px 12px', borderRadius: 7, color: 'var(--dsw-alias-label-secondary, inherit)',
+        fontWeight: 500,
       },
       tabOn: {
         background: 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.18))',
         color: 'var(--dsw-alias-label-primary, inherit)',
-        border: '1px solid var(--dsw-alias-border-l1, transparent)',
-        fontWeight: 600, boxShadow: '0 1px 2px rgba(0,0,0,.12)',
+        border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.2))',
+        fontWeight: 600, boxShadow: 'var(--dsw-elevation-soft, 0 1px 2px rgba(0,0,0,.1))',
       },
-      body: { overflow: 'auto', padding: '16px 18px 28px', minHeight: 0, flex: 1 },
+      segTrack: {
+        display: 'inline-flex', gap: 2, padding: 2, borderRadius: 8,
+        background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.12))',
+        border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.16))',
+      },
+      segBtn: (active) => ({
+        border: active ? '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.22))' : '1px solid transparent',
+        background: active ? 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.2))' : 'transparent',
+        color: active ? 'var(--dsw-alias-label-primary, inherit)' : 'var(--dsw-alias-label-secondary, inherit)',
+        boxShadow: active ? 'var(--dsw-elevation-soft, 0 1px 2px rgba(0,0,0,.08))' : 'none',
+        cursor: 'pointer', fontSize: 11.5, fontWeight: active ? 600 : 500,
+        padding: '3px 9px', borderRadius: 6, whiteSpace: 'nowrap',
+      }),
+      body: { overflow: 'auto', padding: '16px 20px 30px', minHeight: 0, flex: 1 },
       toolbar: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 },
       btn: {
-        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.32))',
+        border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.26))',
         background: 'var(--dsw-alias-bg-layer-1, transparent)',
-        cursor: 'pointer', fontSize: 12, padding: '4px 10px', borderRadius: 7, color: 'inherit',
+        cursor: 'pointer', fontSize: 12, fontWeight: 500, padding: '5px 11px',
+        borderRadius: 'var(--dsw-radius-md, 8px)', color: 'var(--dsw-alias-label-primary, inherit)',
       },
       btnPrimary: {
-        border: '1px solid transparent', background: '#0072B2', color: '#ffffff',
-        cursor: 'pointer', fontSize: 12, fontWeight: 500, padding: '5px 12px', borderRadius: 7,
+        border: '1px solid transparent', background: BRAND, color: BRAND_FG,
+        cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '5px 12px',
+        borderRadius: 'var(--dsw-radius-md, 8px)',
+      },
+      btnGhostActive: {
+        border: `1px solid ${GHOST_ACTIVE_BORDER}`,
+        background: GHOST_ACTIVE_BG,
+        color: 'var(--dsw-alias-label-primary, inherit)',
+        cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '5px 11px',
+        borderRadius: 'var(--dsw-radius-md, 8px)',
       },
       hint: { color: 'var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit))', fontSize: 12, lineHeight: 1.6 },
       card: {
-        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.24))',
-        borderRadius: 10, padding: '11px 13px', marginBottom: 10,
+        borderTop: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.22))',
+        borderRight: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.22))',
+        borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.22))',
+        borderLeft: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.22))',
+        borderRadius: 'var(--dsw-radius-md, 10px)', padding: '12px 14px', marginBottom: 10,
         background: 'var(--dsw-alias-bg-layer-1, transparent)',
+        boxShadow: 'var(--dsw-elevation-soft, 0 1px 2px rgba(0,0,0,.04))',
+      },
+      well: {
+        border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.18))',
+        borderRadius: 'var(--dsw-radius-md, 10px)', padding: '12px 14px', marginBottom: 12,
+        background: 'var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-2, rgba(128,128,128,.06)))',
       },
       code: {
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        fontSize: 11.5, color: 'var(--dsw-alias-label-secondary, inherit)',
+        fontFamily: FONT_MONO, fontSize: 11.5, fontVariantNumeric: 'tabular-nums',
+        color: 'var(--dsw-alias-label-secondary, inherit)',
       },
       select: {
-        fontSize: 12, padding: '5px 8px', borderRadius: 7, maxWidth: 420,
-        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.32))',
-        background: 'var(--dsw-specific-input-major, var(--dsw-alias-bg-layer-2, transparent))',
+        fontSize: 12, padding: '5px 9px', borderRadius: 8, maxWidth: 420,
+        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3))',
+        background: 'var(--dsw-specific-input-major, var(--dsw-alias-bg-layer-1, transparent))',
         color: 'var(--dsw-alias-label-primary, inherit)',
       },
       input: {
-        fontSize: 12, padding: '5px 8px', borderRadius: 7, boxSizing: 'border-box',
-        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.32))',
-        background: 'var(--dsw-specific-input-major, var(--dsw-alias-bg-layer-2, transparent))',
+        fontSize: 12, padding: '5px 9px', borderRadius: 8, boxSizing: 'border-box',
+        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3))',
+        background: 'var(--dsw-specific-input-major, var(--dsw-alias-bg-layer-1, transparent))',
         color: 'var(--dsw-alias-label-primary, inherit)', outline: 'none',
       },
       stat: { display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 12, alignItems: 'flex-start' },
-      statNum: { fontSize: 17, fontWeight: 650, lineHeight: 1.15 },
+      statNum: { fontSize: 18, fontWeight: 650, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' },
       statLabel: { color: 'var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit))', fontSize: 11.5, marginTop: 2 },
       dot: (state) => ({
         width: 8, height: 8, borderRadius: 4, flexShrink: 0, marginTop: 5,
         background: state === 'ready' || state === 'pass'
-          ? 'var(--dsw-alias-state-success-primary, #009E73)'
+          ? 'var(--dsw-alias-state-success-primary, #10b981)'
           : state === 'warn'
-            ? 'var(--dsw-alias-state-warn-primary, #D97706)'
-            : 'var(--dsw-alias-state-error-primary, #D55E00)',
+            ? 'var(--dsw-alias-state-warn-primary, #d97706)'
+            : 'var(--dsw-alias-state-error-primary, #dc2626)',
       }),
       pill: (tone) => {
         const map = {
-          pass: { bg: 'rgba(0,158,115,.14)', fg: 'var(--dsw-alias-state-success-primary, #059669)', border: 'rgba(0,158,115,.38)' },
-          warn: { bg: 'rgba(217,119,6,.14)', fg: 'var(--dsw-alias-state-warn-primary, #d97706)', border: 'rgba(217,119,6,.38)' },
-          fail: { bg: 'rgba(213,94,0,.15)', fg: 'var(--dsw-alias-state-error-primary, #ea580c)', border: 'rgba(213,94,0,.4)' },
-          info: { bg: 'rgba(0,114,178,.14)', fg: 'var(--dsw-alias-state-business-primary, #0284c7)', border: 'rgba(0,114,178,.36)' },
+          pass: { bg: 'rgba(16,185,129,.12)', fg: 'var(--dsw-alias-state-success-primary, #059669)', border: 'rgba(16,185,129,.34)' },
+          warn: { bg: 'rgba(217,119,6,.12)', fg: 'var(--dsw-alias-state-warn-primary, #d97706)', border: 'rgba(217,119,6,.34)' },
+          fail: { bg: 'rgba(220,38,38,.12)', fg: 'var(--dsw-alias-state-error-primary, #dc2626)', border: 'rgba(220,38,38,.36)' },
+          info: { bg: GHOST_ACTIVE_BG, fg: 'var(--dsw-alias-label-primary, inherit)', border: 'var(--dsw-alias-border-l2, rgba(128,128,128,.28))' },
         }
         const c = map[tone] || map.info
         return {
-          display: 'inline-block', fontSize: 11, fontWeight: 600, padding: '1px 7px',
-          borderRadius: 99, background: c.bg, color: c.fg, border: `1px solid ${c.border}`,
+          display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600,
+          padding: '2px 8px', borderRadius: 99, background: c.bg, color: c.fg,
+          border: `1px solid ${c.border}`, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
         }
       },
     }
 
     function Loading(props) {
-      return h('div', { style: { ...S.hint, display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0' } },
+      return h('div', { style: { ...S.hint, display: 'flex', alignItems: 'center', gap: 8, padding: '12px 0' } },
         h('span', {
           style: {
-            width: 12, height: 12, borderRadius: 6, border: '1.5px solid rgba(120,120,120,.35)',
-            borderTopColor: '#0072B2', animation: 'scifig-spin .7s linear infinite', display: 'inline-block',
+            width: 12, height: 12, borderRadius: 6, border: '1.5px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))',
+            borderTopColor: BRAND, animation: 'scifig-spin .7s linear infinite', display: 'inline-block',
           },
         }),
         props.label || '读取中…')
     }
 
     function Failure(props) {
-      return h('div', { style: { ...S.card, borderColor: 'rgba(213,94,0,.45)', background: 'rgba(213,94,0,.06)' } },
+      return h('div', {
+        style: {
+          ...S.card,
+          borderTop: '1px solid rgba(220,38,38,.42)',
+          borderRight: '1px solid rgba(220,38,38,.42)',
+          borderBottom: '1px solid rgba(220,38,38,.42)',
+          borderLeft: '3.5px solid rgba(220,38,38,.72)',
+          background: 'rgba(220,38,38,.06)',
+        },
+      },
         h('div', { style: { fontWeight: 600, marginBottom: 3 } }, '读取失败'),
         h('div', { style: { ...S.hint, color: 'inherit' } }, props.message),
-        props.onRetry ? h('button', { onClick: props.onRetry, style: { ...S.btn, marginTop: 8 } }, '重试') : null)
+        props.onRetry ? h('button', { className: 'scifig-btn', onClick: props.onRetry, style: { ...S.btn, marginTop: 8 } }, '重试') : null)
     }
 
     function Empty(props) {
@@ -171,8 +255,8 @@ window.__ModuleLoader__.load({
     }
 
     function Stat(props) {
-      return h('div', null,
-        h('div', { style: S.statNum }, String(props.value)),
+      return h('div', { style: { minWidth: 68 } },
+        h('div', { className: 'scifig-tabular', style: { ...S.statNum, ...(props.color ? { color: props.color } : {}) } }, String(props.value)),
         h('div', { style: S.statLabel }, props.label))
     }
 
@@ -189,6 +273,145 @@ window.__ModuleLoader__.load({
         return () => { alive = false }
       }, [path, state.tick])
       return { ...state, reload }
+    }
+
+    // ------------------------------------------------------------ Colorblindness Simulation (Machado 2009 / BT.709)
+
+    const CVD_MODES = [
+      { id: 'normal', label: '正常视觉', short: 'Normal' },
+      { id: 'deuteranopia', label: '红绿色弱 Deuteranopia', short: 'Deuteranopia' },
+      { id: 'protanopia', label: '红色盲 Protanopia', short: 'Protanopia' },
+      { id: 'grayscale', label: '灰度打印', short: 'Grayscale' },
+    ]
+
+    const CVD_MATRICES = {
+      deuteranopia: [
+        [0.367322, 0.860646, -0.227968],
+        [0.280085, 0.672501, 0.047413],
+        [-0.011820, 0.042940, 0.968881],
+      ],
+      protanopia: [
+        [0.152286, 1.052583, -0.204868],
+        [0.114503, 0.786281, 0.099216],
+        [-0.003882, -0.048116, 1.051998],
+      ],
+      grayscale: [
+        [0.2126, 0.7152, 0.0722],
+        [0.2126, 0.7152, 0.0722],
+        [0.2126, 0.7152, 0.0722],
+      ],
+    }
+
+    function srgbToLinear(v) {
+      const c = v / 255
+      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    function linearToSrgb(c) {
+      const clamped = Math.max(0, Math.min(1, c))
+      const out = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055
+      return Math.round(Math.max(0, Math.min(255, out * 255)))
+    }
+
+    function simulateHexColor(hex, mode) {
+      if (!mode || mode === 'normal') return hex
+      const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim())
+      if (!m) return hex
+      const mat = CVD_MATRICES[mode]
+      if (!mat) return hex
+      const n = parseInt(m[1], 16)
+      const r = srgbToLinear((n >> 16) & 255)
+      const g = srgbToLinear((n >> 8) & 255)
+      const b = srgbToLinear(n & 255)
+      const nr = linearToSrgb(mat[0][0] * r + mat[0][1] * g + mat[0][2] * b)
+      const ng = linearToSrgb(mat[1][0] * r + mat[1][1] * g + mat[1][2] * b)
+      const nb = linearToSrgb(mat[2][0] * r + mat[2][1] * g + mat[2][2] * b)
+      const toHex = (x) => x.toString(16).padStart(2, '0').toUpperCase()
+      return `#${toHex(nr)}${toHex(ng)}${toHex(nb)}`
+    }
+
+    const BUILTIN_PALETTE_STRIPS = [
+      {
+        id: 'okabe-ito',
+        name: 'Okabe-Ito',
+        tag: 'Nature / 通用首选',
+        colors: [
+          { name: 'blue', hex: '#0072B2' },
+          { name: 'vermilion', hex: '#D55E00' },
+          { name: 'bluish_green', hex: '#009E73' },
+          { name: 'orange', hex: '#E69F00' },
+          { name: 'sky_blue', hex: '#56B4E9' },
+          { name: 'reddish_purple', hex: '#CC79A7' },
+        ],
+      },
+      {
+        id: 'tol-bright',
+        name: 'Paul Tol Bright',
+        tag: '高对比折线/柱图',
+        colors: [
+          { name: 'blue', hex: '#4477AA' },
+          { name: 'red', hex: '#EE6677' },
+          { name: 'green', hex: '#228833' },
+          { name: 'yellow', hex: '#CCBB44' },
+          { name: 'cyan', hex: '#66CCEE' },
+          { name: 'purple', hex: '#AA3377' },
+        ],
+      },
+      {
+        id: 'tol-muted',
+        name: 'Paul Tol Muted',
+        tag: '多组柔和印刷',
+        colors: [
+          { name: 'indigo', hex: '#332288' },
+          { name: 'teal', hex: '#44AA99' },
+          { name: 'green', hex: '#117733' },
+          { name: 'sand', hex: '#DDCC77' },
+          { name: 'rose', hex: '#CC6677' },
+          { name: 'wine', hex: '#882255' },
+        ],
+      },
+      {
+        id: 'viridis-discrete',
+        name: 'Viridis Discrete',
+        tag: '连续梯度 / 灰度单调',
+        colors: [
+          { name: 'v1', hex: '#440154' },
+          { name: 'v2', hex: '#414487' },
+          { name: 'v3', hex: '#2A788E' },
+          { name: 'v4', hex: '#22A884' },
+          { name: 'v5', hex: '#7AD151' },
+          { name: 'v6', hex: '#FDE725' },
+        ],
+      },
+    ]
+
+    // ------------------------------------------------------------ Journal Presets (Audit Tab)
+
+    const JOURNAL_PRESETS = [
+      { id: 'nature', label: 'Nature 89mm', singleMm: 89, doubleMm: 183, minFontPt: 5, minStrokePt: 0.4, labelStyle: 'lowercase-bold', panelTag: 'a, b' },
+      { id: 'science', label: 'Science', singleMm: 57, doubleMm: 184, minFontPt: 6, minStrokePt: 0.5, labelStyle: 'uppercase-bold', panelTag: 'A, B' },
+      { id: 'ieee', label: 'IEEE', singleMm: 88.9, doubleMm: 181.8, minFontPt: 6, minStrokePt: 0.5, labelStyle: 'paren-lower', panelTag: '(a), (b)' },
+      { id: 'cell', label: 'Cell', singleMm: 85, doubleMm: 174, minFontPt: 6, minStrokePt: 0.5, labelStyle: 'uppercase-bold', panelTag: 'A, B' },
+      { id: 'cn-journal', label: '中文学报', singleMm: 80, doubleMm: 170, minFontPt: 6.5, minStrokePt: 0.5, labelStyle: 'paren-lower', panelTag: '(a), (b)' },
+    ]
+
+    function fixSuggestionForRule(rule) {
+      if (rule === 'text-overlap') {
+        return '建议将相邻标签纵坐标错开至少 10–12pt，或改用外部图例 / adjustText 自动避让，导出前开启 constrained_layout=True。'
+      }
+      if (rule === 'text-overflow') {
+        return '建议扩大右侧画布留白（subplots_adjust / bbox_inches="tight"）或缩短末尾标注文字，确保所有文本完全落在 viewBox 内。'
+      }
+      if (rule === 'font-size-too-small') {
+        return '建议将注释与刻度字号上调至 ≥6pt（Nature ≥5pt，中文学报 ≥6.5pt），防止缩小至单栏排版后糊字。'
+      }
+      if (rule === 'hairline-stroke') {
+        return '建议坐标轴与辅助网格线宽不低于 0.5pt（数据曲线 ≥1.0pt），避免期刊胶印与 PDF 缩放时断线。'
+      }
+      if (rule === 'missing-axis-or-title') {
+        return '建议补充清晰的横纵坐标轴名称与物理量单位，保证图件脱离正文仍可独立阅读。'
+      }
+      return '建议按期刊单栏目标尺寸重新导出矢量 SVG，并复查文本对齐与线宽。'
     }
 
     // ------------------------------------------------------------ Tab 1: 环境
@@ -216,7 +439,7 @@ window.__ModuleLoader__.load({
       const [copied, setCopied] = useState('')
       const flash = useCallback((id) => {
         setCopied(id)
-        setTimeout(() => setCopied(''), 1400)
+        setTimeout(() => setCopied(''), 1600)
       }, [])
 
       if (status === 'loading' && data === undefined) return h(Loading, { label: '正在并发探测本机绘图与矢量工具链…' })
@@ -227,50 +450,288 @@ window.__ModuleLoader__.load({
         const bi = ENV_ORDER.indexOf(b.id)
         return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi)
       })
-      const ready = data.ready ?? 0
+      const ready = data.ready ?? rows.filter((r) => r.state === 'ready').length
       const total = data.total ?? rows.length
+      const missingRows = rows.filter((r) => r.state !== 'ready' && r.hint)
+      const uniqueMissingCmds = Array.from(new Set(missingRows.map((r) => String(r.hint).trim()).filter(Boolean)))
+      const allMissingCmdText = uniqueMissingCmds.join('\n')
+      const readinessPct = total > 0 ? Math.round((ready / total) * 100) : 0
 
       return h('div', null,
-        h('div', { style: S.stat },
-          h(Stat, { value: `${ready}/${total}`, label: '就绪工具' }),
-          h(Stat, { value: total - ready, label: '缺失' }),
-          h(Stat, { value: data.plottingReady ? '就绪' : '缺依赖', label: 'Python 绘图栈' }),
-          h('div', { style: { marginLeft: 'auto', display: 'flex', gap: 8 } },
-            h('button', { onClick: reload, style: S.btn }, '重新探测'),
-            h('button', {
-              onClick: async () => {
-                const ok = await copyText(formatEnvReport(data))
-                flash(ok ? 'report' : 'fail')
-              },
-              style: S.btn,
-            }, copied === 'report' ? '已复制' : copied === 'fail' ? '复制失败' : '复制报告'),
+        // Top Toolchain Readiness Hero Bar
+        h('div', {
+          style: {
+            ...S.card,
+            padding: '14px 16px',
+            marginBottom: 14,
+            borderRadius: 'var(--dsw-radius-lg, 14px)',
+          },
+        },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 } },
+            h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' } },
+              h('span', { style: { fontSize: 13.5, fontWeight: 650 } }, '工具链就绪度'),
+              h('span', { className: 'scifig-tabular', style: { fontSize: 20, fontWeight: 700, letterSpacing: '-.02em' } }, `${ready}/${total}`),
+              h('span', { style: S.pill(readinessPct === 100 ? 'pass' : readinessPct >= 50 ? 'warn' : 'fail') }, `${readinessPct}%`),
+              h('span', { style: S.pill(data.plottingReady ? 'pass' : 'warn') }, data.plottingReady ? 'Python 绘图栈就绪' : 'Python 绘图栈缺依赖'),
+            ),
+            h('div', { style: { marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+              uniqueMissingCmds.length > 0
+                ? h('button', {
+                    className: 'scifig-btn-primary',
+                    onClick: async () => {
+                      const ok = await copyText(allMissingCmdText)
+                      flash(ok ? 'all-missing' : 'fail')
+                    },
+                    style: S.btnPrimary,
+                  }, copied === 'all-missing' ? `✓ 已复制 ${uniqueMissingCmds.length} 条安装命令` : '复制全部缺失安装命令')
+                : h('span', { style: S.pill('pass') }, '✓ 工具链全部就绪'),
+              h('button', { className: 'scifig-btn', onClick: reload, style: S.btn }, '重新探测'),
+              h('button', {
+                className: 'scifig-btn',
+                onClick: async () => {
+                  const ok = await copyText(formatEnvReport(data))
+                  flash(ok ? 'report' : 'fail')
+                },
+                style: S.btn,
+              }, copied === 'report' ? '已复制报告' : copied === 'fail' ? '复制失败' : '复制报告'),
+            ),
+          ),
+
+          // Segmented progress bar (one segment per tool)
+          h('div', {
+            'aria-label': '工具链分段就绪进度条',
+            style: { display: 'flex', gap: 4, height: 8, marginBottom: 10 },
+          }, ...rows.map((row) => h('div', {
+            key: row.id,
+            title: `${row.label}：${row.state === 'ready' ? (row.detail || '可用') : '缺失'}`,
+            style: {
+              flex: 1, borderRadius: 99,
+              background: row.state === 'ready'
+                ? 'var(--dsw-alias-state-success-primary, #10b981)'
+                : 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.22))',
+              border: row.state === 'ready' ? 'none' : '1px dashed var(--dsw-alias-border-l2, rgba(128,128,128,.35))',
+            },
+          }))),
+
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' } },
+            h('span', { style: S.hint }, `当前工作区：${data.workspace || '(未知)'}`),
+            h('span', { className: 'scifig-tabular', style: S.hint }, `就绪 ${ready} · 缺失 ${Math.max(0, total - ready)} · 探测零侵入，不自动安装系统包`),
           ),
         ),
-        h('div', { style: { ...S.hint, marginBottom: 12 } }, `工作区：${data.workspace || '(未知)'}`),
-        ...rows.map((row) => h('div', { key: row.id, style: { ...S.card, display: 'flex', gap: 10 } },
-          h('div', { style: S.dot(row.state) }),
-          h('div', { style: { flex: 1, minWidth: 0 } },
-            h('div', { style: { display: 'flex', gap: 8, alignItems: 'baseline' } },
-              h('span', { style: { fontWeight: 600 } }, row.label),
-              row.detail ? h('span', { style: S.code }, row.detail) : null,
-              h('span', { style: { ...S.hint, marginLeft: 'auto' } }, row.state === 'ready' ? '可用' : '缺失'),
-            ),
-            h('div', { style: S.hint }, row.enables),
-            row.hint
-              ? h('div', { style: { display: 'flex', gap: 8, alignItems: 'baseline', marginTop: 5 } },
-                  h('code', { style: { ...S.code, color: 'var(--dsw-alias-state-warn-primary, #d97706)', flex: 1, wordBreak: 'break-all' } }, row.hint),
-                  h('button', {
-                    onClick: async () => { await copyText(row.hint); flash(row.id) },
-                    style: { ...S.btn, padding: '2px 8px' },
-                  }, copied === row.id ? '已复制' : '复制'),
-                )
-              : null,
-          ),
-        )),
+
+        // 2-column responsive diagnostic card grid
+        h('div', { className: 'scifig-env-grid' },
+          ...rows.map((row) => {
+            const isReady = row.state === 'ready'
+            return h('div', {
+              key: row.id,
+              style: {
+                ...S.card,
+                marginBottom: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+                borderLeft: `3px solid ${isReady ? 'var(--dsw-alias-state-success-primary, #10b981)' : 'var(--dsw-alias-state-warn-primary, #d97706)'}`,
+              },
+            },
+              h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+                h('span', { style: { fontWeight: 650, fontSize: 13 } }, row.label),
+                row.detail ? h('span', { style: S.code }, row.detail) : null,
+                h('span', { style: { ...S.pill(isReady ? 'pass' : 'warn'), marginLeft: 'auto' } }, isReady ? '可用' : '缺失'),
+              ),
+              h('div', { style: S.hint }, row.enables),
+              row.hint
+                ? h('div', {
+                    style: {
+                      marginTop: 'auto', padding: '6px 8px', borderRadius: 7,
+                      background: 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.08))',
+                      border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.16))',
+                      display: 'flex', gap: 8, alignItems: 'center',
+                    },
+                  },
+                    h('code', { style: { ...S.code, color: 'var(--dsw-alias-state-warn-primary, #d97706)', flex: 1, wordBreak: 'break-all' } }, row.hint),
+                    h('button', {
+                      className: 'scifig-btn',
+                      onClick: async () => { await copyText(row.hint); flash(row.id) },
+                      style: { ...S.btn, padding: '2px 8px', fontSize: 11, flexShrink: 0 },
+                    }, copied === row.id ? '已复制' : '复制'),
+                  )
+                : null,
+            )
+          }),
+        ),
       )
     }
 
-    // ------------------------------------------------------------ Tab 2: 数据
+    // ------------------------------------------------------------ Tab 2: 数据 + Palette Strips + CVD Simulation
+
+    function PaletteCvdLab(props) {
+      const profile = props.profile
+      const [cvdMode, setCvdMode] = useState('normal')
+      const [selectedPaletteId, setSelectedPaletteId] = useState('okabe-ito')
+      const [copiedHex, setCopiedHex] = useState('')
+
+      const activePalette = BUILTIN_PALETTE_STRIPS.find((p) => p.id === selectedPaletteId) || BUILTIN_PALETTE_STRIPS[0]
+
+      // Derive live preview bars from real loaded dataset (group means when previewRows has numeric column, else counts/synthetic)
+      const previewSeries = useMemo(() => {
+        if (profile && Array.isArray(profile.columns)) {
+          const catCol = profile.columns.find((c) => c.type === 'categorical' && Array.isArray(c.levels) && c.levels.length >= 2)
+          const numCol = profile.columns.find((c) => c.type === 'numeric' && (profile.candidateY || []).includes(c.name))
+            || profile.columns.find((c) => c.type === 'numeric')
+          if (catCol) {
+            const levels = catCol.levels.slice(0, 6)
+            const rows = Array.isArray(profile.previewRows) ? profile.previewRows : []
+            const groupValues = levels.map((lv, idx) => {
+              if (numCol && rows.length > 0) {
+                const nums = rows
+                  .filter((r) => String(r[catCol.name] ?? '') === String(lv.value))
+                  .map((r) => Number(r[numCol.name]))
+                  .filter((n) => Number.isFinite(n))
+                if (nums.length > 0) {
+                  const avg = nums.reduce((a, b) => a + b, 0) / nums.length
+                  return { label: String(lv.value).slice(0, 10), value: Number(avg.toFixed(2)), hex: activePalette.colors[idx % activePalette.colors.length].hex }
+                }
+              }
+              // Fall back to count (with mild deterministic spread if all group counts are identical)
+              const base = Number(lv.count) || 1
+              return { label: String(lv.value).slice(0, 10), value: base, hex: activePalette.colors[idx % activePalette.colors.length].hex }
+            })
+            const vals = groupValues.map((g) => g.value)
+            const allSame = vals.length >= 2 && vals.every((v) => v === vals[0])
+            const maxVal = Math.max(0.001, ...vals)
+            const spread = [0.38, 0.68, 0.94, 0.56, 0.82, 0.48]
+            return {
+              caption: numCol && !allSame
+                ? `按「${catCol.name}」×「${numCol.name}」预览均值实时着色`
+                : `按当前数据列「${catCol.name}」分组实时着色预览`,
+              bars: groupValues.map((g, idx) => ({
+                ...g,
+                ratio: allSame ? spread[idx % spread.length] : Math.max(0.22, g.value / maxVal),
+              })),
+            }
+          }
+        }
+        const defaults = [
+          { label: 'Control', value: 1.02, ratio: 0.28 },
+          { label: 'Low Dose', value: 2.38, ratio: 0.54 },
+          { label: 'Mid Dose', value: 3.84, ratio: 0.78 },
+          { label: 'High Dose', value: 4.92, ratio: 0.96 },
+          { label: 'Recovery', value: 2.95, ratio: 0.64 },
+        ]
+        return {
+          caption: '实验分组条形图实时色觉模拟预览',
+          bars: defaults.map((d, idx) => ({
+            ...d,
+            hex: activePalette.colors[idx % activePalette.colors.length].hex,
+          })),
+        }
+      }, [profile, activePalette])
+
+      const currentModeMeta = CVD_MODES.find((m) => m.id === cvdMode) || CVD_MODES[0]
+
+      return h('div', {
+        'data-testid': 'scifig-cvd-lab',
+        style: { ...S.card, marginTop: 14, padding: '14px 16px' },
+      },
+        h('div', { style: { ...S.toolbar, marginBottom: 10 } },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+            h('span', { style: { fontWeight: 650, fontSize: 13.5 } }, '期刊色盲友好色带与色觉模拟'),
+            h('span', { style: S.badgeMuted }, currentModeMeta.short),
+          ),
+          h('div', {
+            role: 'group',
+            'aria-label': '色盲模拟模式',
+            style: { ...S.segTrack, marginLeft: 'auto', flexWrap: 'wrap' },
+          }, ...CVD_MODES.map((m) => h('button', {
+            key: m.id,
+            type: 'button',
+            'aria-pressed': cvdMode === m.id,
+            onClick: () => setCvdMode(m.id),
+            style: S.segBtn(cvdMode === m.id),
+          }, m.label))),
+        ),
+
+        // 4 journal palette swatch strips
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 10, marginBottom: 14 } },
+          ...BUILTIN_PALETTE_STRIPS.map((pal) => {
+            const isSel = pal.id === selectedPaletteId
+            return h('div', {
+              key: pal.id,
+              role: 'button',
+              tabIndex: 0,
+              className: 'scifig-card-interactive',
+              onClick: () => setSelectedPaletteId(pal.id),
+              onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedPaletteId(pal.id) } },
+              style: {
+                padding: '10px 11px', borderRadius: 9, cursor: 'pointer',
+                border: isSel ? `1.5px solid ${GHOST_ACTIVE_BORDER}` : '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.22))',
+                background: isSel ? GHOST_ACTIVE_BG : 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.05))',
+              },
+            },
+              h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 7 } },
+                h('span', { style: { fontWeight: 600, fontSize: 12.5 } }, pal.name),
+                h('span', { style: { ...S.hint, fontSize: 11 } }, pal.tag),
+              ),
+              // Continuous swatch strip
+              h('div', {
+                style: {
+                  display: 'flex', height: 22, borderRadius: 6, overflow: 'hidden',
+                  border: '1px solid var(--dsw-alias-border-l1, rgba(0,0,0,.12))', marginBottom: 6,
+                },
+              }, ...pal.colors.map((c) => {
+                const sim = simulateHexColor(c.hex, cvdMode)
+                return h('div', {
+                  key: c.name,
+                  title: `${c.name}: 原色 ${c.hex} -> ${sim}（点击复制）`,
+                  'data-sim-color': sim,
+                  onClick: async (e) => {
+                    e.stopPropagation()
+                    setSelectedPaletteId(pal.id)
+                    await copyText(c.hex)
+                    setCopiedHex(c.hex)
+                    setTimeout(() => setCopiedHex(''), 1200)
+                  },
+                  style: { flex: 1, background: sim, transition: 'background-color 180ms ease' },
+                })
+              })),
+              h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap' } },
+                ...pal.colors.slice(0, 4).map((c) => h('code', { key: c.name, style: { ...S.code, fontSize: 10.5 } },
+                  copiedHex === c.hex ? '已复制' : simulateHexColor(c.hex, cvdMode)))),
+            )
+          }),
+        ),
+
+        // Live preview mini-bars transformed in real time
+        h('div', { style: { ...S.well, marginBottom: 0, padding: '11px 13px' } },
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8, flexWrap: 'wrap' } },
+            h('span', { style: { fontWeight: 600, fontSize: 12 } }, `${activePalette.name} · ${previewSeries.caption}`),
+            h('span', { style: S.hint }, cvdMode === 'normal' ? '当前：正常三色视觉' : `模拟视角：${currentModeMeta.label}`),
+          ),
+          h('div', { style: { display: 'flex', flexDirection: 'column', gap: 7 } },
+            ...previewSeries.bars.map((bar, idx) => {
+              const simHex = simulateHexColor(bar.hex, cvdMode)
+              return h('div', { key: `${bar.label}-${idx}`, style: { display: 'grid', gridTemplateColumns: '86px 1fr 56px', alignItems: 'center', gap: 10 } },
+                h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary, inherit)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, bar.label),
+                h('div', { style: { height: 14, borderRadius: 5, background: 'var(--dsw-alias-bg-layer-1, rgba(128,128,128,.12))', overflow: 'hidden', border: '1px solid var(--dsw-alias-border-l1, transparent)' } },
+                  h('div', {
+                    'data-testid': 'scifig-cvd-bar',
+                    'data-sim-hex': simHex,
+                    style: {
+                      width: `${Math.round(bar.ratio * 100)}%`,
+                      height: '100%',
+                      background: simHex,
+                      borderRadius: 4,
+                      transition: 'background-color 180ms ease, width 200ms ease',
+                    },
+                  })),
+                h('code', { className: 'scifig-tabular', style: { ...S.code, fontSize: 11, textAlign: 'right' } }, simHex),
+              )
+            }),
+          ),
+        ),
+      )
+    }
 
     function DataTab() {
       const list = useEndpoint('/api/scifig/datasets')
@@ -292,9 +753,10 @@ window.__ModuleLoader__.load({
         return h('div', null,
           h('div', { style: S.toolbar },
             h('span', { style: { fontWeight: 600 } }, '工作区数据集'),
-            h('button', { onClick: list.reload, style: { ...S.btn, marginLeft: 'auto' } }, '刷新'),
+            h('button', { className: 'scifig-btn', onClick: list.reload, style: { ...S.btn, marginLeft: 'auto' } }, '刷新'),
           ),
           h(Empty, null, '当前工作区未发现 CSV / TSV / 表格型 JSON 文件。放入数据文件后点击刷新，或在对话中调用 scifig_dataset_profile。'),
+          h(PaletteCvdLab, { profile: null }),
         )
       }
 
@@ -304,12 +766,13 @@ window.__ModuleLoader__.load({
       return h('div', null,
         h('div', { style: S.toolbar },
           h('select', {
+            className: 'scifig-select',
             'aria-label': '选择数据集',
             value: selectedPath,
             onChange: (e) => setSelectedPath(e.target.value),
             style: S.select,
           }, ...datasets.map((d) => h('option', { key: d.path, value: d.path }, `${d.path} (${d.format.toUpperCase()})`))),
-          h('button', { onClick: () => { list.reload(); detail.reload() }, style: S.btn }, '刷新'),
+          h('button', { className: 'scifig-btn', onClick: () => { list.reload(); detail.reload() }, style: S.btn }, '刷新'),
         ),
         detail.status === 'loading' && profile === undefined ? h(Loading, { label: '分析数据列与统计量…' }) : null,
         detail.status === 'failed' ? h(Failure, { message: detail.error, onRetry: detail.reload }) : null,
@@ -367,11 +830,12 @@ window.__ModuleLoader__.load({
                           ...profile.previewRows.map((row, rIdx) => h('tr', { key: rIdx },
                             ...headers.map((colName) => h('td', {
                               key: colName,
+                              className: 'scifig-tabular',
                               style: {
                                 padding: '4px 8px',
                                 borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.12))',
                                 whiteSpace: 'nowrap',
-                                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                fontFamily: FONT_MONO,
                                 fontSize: 11.5,
                               },
                             }, row[colName] || '—'))))),
@@ -381,6 +845,7 @@ window.__ModuleLoader__.load({
                 : null,
             )
           : null,
+        h(PaletteCvdLab, { profile }),
       )
     }
 
@@ -388,84 +853,179 @@ window.__ModuleLoader__.load({
 
     function overlayStrokeColor(rule) {
       if (rule === 'text-overlap') return '#dc2626'
-      if (rule === 'text-overflow') return '#c026d3'
+      if (rule === 'text-overflow') return '#9333ea'
       if (rule === 'font-size-too-small') return '#d97706'
       return '#2563eb'
     }
 
+    function computeCalloutPins(findings, vb) {
+      const r = Math.max(5.5, Math.min(8.5, vb.width * 0.024))
+      const placed = []
+      return findings.map((f, index) => {
+        const box = f.bbox
+        if (!box) return { finding: f, index: index + 1, pin: null, radius: r }
+        // Place pin cleanly away from left y-axis ticks (put on right side when near left edge)
+        const nearLeftAxis = box.x < vb.x + vb.width * 0.25
+        const rawX = nearLeftAxis ? box.x + box.width + r * 1.15 : box.x - r * 0.45
+        const rawY = nearLeftAxis ? box.y + box.height * 0.45 : box.y - r * 0.65
+        let cx = Math.max(vb.x + r + 3, Math.min(vb.x + vb.width - r - 3, rawX))
+        let cy = Math.max(vb.y + r + 3, Math.min(vb.y + vb.height - r - 3, rawY))
+        // If another pin is too close, step around without colliding
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          const hit = placed.some((p) => Math.hypot(p.cx - cx, p.cy - cy) < r * 2.35)
+          if (!hit) break
+          cx = Math.max(vb.x + r + 3, Math.min(vb.x + vb.width - r - 3, cx + (attempt % 2 === 0 ? r * 2.5 : -r * 2.5)))
+          cy = Math.max(vb.y + r + 3, Math.min(vb.y + vb.height - r - 3, cy + (attempt >= 2 ? r * 2.2 : 0)))
+        }
+        placed.push({ cx, cy })
+        return { finding: f, index: index + 1, pin: { cx, cy }, radius: r }
+      })
+    }
+
     function FigureAuditPreview(props) {
-      const audit = props.audit
+      const { audit, path, version, showOverlays, spotlightId, onHoverFinding, onToggleFinding, zoomMode, backdropMode } = props
       const vb = audit.viewBox || { x: 0, y: 0, width: 300, height: 200 }
       const aspect = vb.width > 0 ? (vb.height / vb.width) * 100 : 66
       const findings = audit.findings || []
-      const src = `/api/scifig/figure-raw?path=${encodeURIComponent(props.path)}&v=${props.version}`
+      const src = `/api/scifig/figure-raw?path=${encodeURIComponent(path)}&v=${version}`
+      const pins = useMemo(() => computeCalloutPins(findings, vb), [findings, vb])
+
+      const widthCss = zoomMode === '150%' ? '150%' : zoomMode === '100%' ? `${Math.max(320, Math.round(vb.width * 1.333))}px` : '100%'
 
       const overlayShapes = []
-      if (props.showOverlays) {
-        findings.forEach((f) => {
-          const active = props.activeFindingId === f.id
+      if (showOverlays) {
+        pins.forEach(({ finding: f, index: num, pin, radius: r }) => {
+          const isTarget = spotlightId === f.id
+          const dimmed = Boolean(spotlightId) && !isTarget
           const color = overlayStrokeColor(f.rule)
-          const strokeWidth = Math.max(0.8, vb.width * (active ? 0.006 : 0.0035))
+          const strokeWidth = Math.max(0.75, vb.width * (isTarget ? 0.0052 : 0.003))
           const boxes = []
           if (f.bbox) boxes.push(f.bbox)
           if (f.relatedBbox) boxes.push(f.relatedBbox)
+
+          const groupChildren = []
           boxes.forEach((box, idx) => {
-            overlayShapes.push(h('rect', {
-              key: `${f.id}-${idx}`,
+            groupChildren.push(h('rect', {
+              key: `${f.id}-box-${idx}`,
               x: box.x,
               y: box.y,
               width: Math.max(box.width, 4),
               height: Math.max(box.height, 4),
-              fill: active ? `${color}38` : `${color}1e`,
+              rx: 1.5,
+              fill: isTarget ? `${color}2b` : `${color}12`,
               stroke: color,
               strokeWidth,
-              strokeDasharray: f.rule === 'text-overflow' ? `${strokeWidth * 2.5} ${strokeWidth * 1.5}` : undefined,
+              strokeDasharray: isTarget ? undefined : `${strokeWidth * 2.6} ${strokeWidth * 1.8}`,
+              style: { pointerEvents: 'none' },
             }))
           })
-          if (f.bbox) {
-            const labelSize = Math.max(6, Math.min(10, vb.width * 0.024))
-            const nearRight = f.bbox.x > vb.x + vb.width * 0.66
-            overlayShapes.push(h('text', {
-              key: `${f.id}-tag`,
-              x: nearRight ? Math.min(vb.x + vb.width - 3, f.bbox.x + f.bbox.width) : Math.max(vb.x + 2, f.bbox.x),
-              y: Math.max(vb.y + labelSize, f.bbox.y - 2),
-              textAnchor: nearRight ? 'end' : 'start',
-              fontSize: labelSize,
-              fontWeight: 700,
+
+          if (pin && f.bbox) {
+            // Subtle leader line connecting pin to bbox corner
+            groupChildren.push(h('line', {
+              key: `${f.id}-leader`,
+              x1: pin.cx,
+              y1: pin.cy,
+              x2: Math.max(f.bbox.x, Math.min(f.bbox.x + f.bbox.width, pin.cx)),
+              y2: Math.max(f.bbox.y, Math.min(f.bbox.y + f.bbox.height, pin.cy)),
+              stroke: color,
+              strokeWidth: Math.max(0.55, strokeWidth * 0.7),
+              strokeOpacity: 0.75,
+              style: { pointerEvents: 'none' },
+            }))
+            if (isTarget) {
+              groupChildren.push(h('circle', {
+                key: `${f.id}-halo`,
+                cx: pin.cx,
+                cy: pin.cy,
+                r: r * 1.52,
+                fill: `${color}2e`,
+                stroke: color,
+                strokeWidth: Math.max(0.6, strokeWidth * 0.65),
+                style: { pointerEvents: 'none' },
+              }))
+            }
+            groupChildren.push(h('circle', {
+              key: `${f.id}-dot`,
+              cx: pin.cx,
+              cy: pin.cy,
+              r: isTarget ? r * 1.12 : r,
               fill: color,
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-            }, f.rule))
+              stroke: '#ffffff',
+              strokeWidth: Math.max(1.1, r * 0.24),
+            }))
+            groupChildren.push(h('text', {
+              key: `${f.id}-num`,
+              x: pin.cx,
+              y: pin.cy + 0.3,
+              textAnchor: 'middle',
+              dominantBaseline: 'central',
+              fontSize: Math.max(6, r * 1.18),
+              fontWeight: 700,
+              fill: '#ffffff',
+              fontFamily: FONT_MONO,
+              style: { pointerEvents: 'none', userSelect: 'none' },
+            }, String(num)))
           }
+
+          overlayShapes.push(h('g', {
+            key: f.id,
+            className: 'scifig-pin',
+            'data-finding-pin': String(num),
+            'data-finding-id': f.id,
+            opacity: dimmed ? 0.22 : 1,
+            onMouseEnter: () => onHoverFinding(f.id),
+            onMouseLeave: () => onHoverFinding(''),
+            onClick: () => onToggleFinding(f.id),
+          }, ...groupChildren))
         })
       }
 
       return h('div', {
         style: {
-          position: 'relative', width: '100%', background: '#ffffff',
-          border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.28))',
-          borderRadius: 8, overflow: 'hidden',
+          background: 'var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-2, rgba(128,128,128,.08)))',
+          border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.22))',
+          borderRadius: 'var(--dsw-radius-lg, 12px)',
+          padding: 14,
+          overflow: 'auto',
+          maxHeight: 540,
         },
       },
-        h('div', { style: { position: 'relative', width: '100%', paddingTop: `${Math.min(130, Math.max(35, aspect))}%` } },
-          h('img', {
-            src,
-            alt: props.path,
-            style: {
-              position: 'absolute', inset: 0, width: '100%', height: '100%',
-              objectFit: 'contain', display: 'block',
-            },
-          }),
-          props.showOverlays
-            ? h('svg', {
-                viewBox: `${vb.x} ${vb.y} ${vb.width} ${vb.height}`,
-                preserveAspectRatio: 'xMidYMid meet',
-                'data-testid': 'scifig-audit-overlay',
-                style: {
-                  position: 'absolute', inset: 0, width: '100%', height: '100%',
-                  pointerEvents: 'none',
-                },
-              }, ...overlayShapes)
-            : null,
+        h('div', {
+          className: backdropMode === 'grid' ? 'scifig-paper-grid' : undefined,
+          style: {
+            position: 'relative',
+            width: widthCss,
+            minWidth: zoomMode === 'fit' ? '100%' : undefined,
+            margin: '0 auto',
+            backgroundColor: '#ffffff',
+            border: '1px solid rgba(15, 23, 42, 0.14)',
+            borderRadius: 8,
+            boxShadow: '0 4px 18px rgba(0,0,0,.09)',
+            overflow: 'hidden',
+          },
+        },
+          h('div', { style: { position: 'relative', width: '100%', paddingTop: `${Math.min(130, Math.max(35, aspect))}%` } },
+            h('img', {
+              src,
+              alt: path,
+              style: {
+                position: 'absolute', inset: 0, width: '100%', height: '100%',
+                objectFit: 'contain', display: 'block',
+              },
+            }),
+            showOverlays
+              ? h('svg', {
+                  viewBox: `${vb.x} ${vb.y} ${vb.width} ${vb.height}`,
+                  preserveAspectRatio: 'xMidYMid meet',
+                  'data-testid': 'scifig-audit-overlay',
+                  style: {
+                    position: 'absolute', inset: 0, width: '100%', height: '100%',
+                    pointerEvents: 'auto',
+                  },
+                }, ...overlayShapes)
+              : null,
+          ),
         ),
       )
     }
@@ -475,18 +1035,24 @@ window.__ModuleLoader__.load({
       const [selectedPath, setSelectedPath] = useState('')
       const [showOverlays, setShowOverlays] = useState(true)
       const [activeFindingId, setActiveFindingId] = useState('')
+      const [hoveredFindingId, setHoveredFindingId] = useState('')
+      const [zoomMode, setZoomMode] = useState('fit')
+      const [backdropMode, setBackdropMode] = useState('paper')
+      const [presetId, setPresetId] = useState('nature')
       const [previewVersion, setPreviewVersion] = useState(1)
       const [showCompose, setShowCompose] = useState(false)
       const [composeSelection, setComposeSelection] = useState([])
       const [composeLayout, setComposeLayout] = useState('1x2')
       const [composeLabelStyle, setComposeLabelStyle] = useState('lowercase-bold')
-      const [composeWidthMm, setComposeWidthMm] = useState('180')
+      const [composeWidthMm, setComposeWidthMm] = useState('183')
       const [composeOutput, setComposeOutput] = useState('composed_figure.svg')
       const [composeBusy, setComposeBusy] = useState(false)
       const [composeMsg, setComposeMsg] = useState('')
       const [composeErr, setComposeErr] = useState('')
 
       const figures = (list.data && list.data.figures) || []
+      const preset = JOURNAL_PRESETS.find((p) => p.id === presetId) || JOURNAL_PRESETS[0]
+      const spotlightId = hoveredFindingId || activeFindingId
 
       useEffect(() => {
         if (figures.length > 0 && !figures.some((f) => f.path === selectedPath)) {
@@ -499,6 +1065,12 @@ window.__ModuleLoader__.load({
           setComposeSelection(figures.slice(0, Math.min(2, figures.length)).map((f) => f.path))
         }
       }, [figures, composeSelection.length])
+
+      const applyPreset = (p) => {
+        setPresetId(p.id)
+        setComposeLabelStyle(p.labelStyle)
+        setComposeWidthMm(String(p.doubleMm))
+      }
 
       const auditUrl = selectedPath ? `/api/scifig/audit?path=${encodeURIComponent(selectedPath)}` : null
       const auditRes = useEndpoint(auditUrl)
@@ -540,23 +1112,69 @@ window.__ModuleLoader__.load({
       if (list.status === 'failed') return h(Failure, { message: list.error, onRetry: list.reload })
 
       const audit = auditRes.data
+      const widthMmObserved = audit ? Number((audit.widthPt * 25.4 / 72).toFixed(1)) : undefined
+      const fontMeetsPreset = audit && audit.minFontPtObserved !== undefined ? audit.minFontPtObserved >= preset.minFontPt : true
 
       return h('div', null,
+        // Top Toolbar + Journal Preset Pill Bar
         h('div', { style: S.toolbar },
-          h('span', { style: { fontWeight: 600 } }, `工作区 SVG 图件（${figures.length}）`),
-          h('button', {
-            onClick: () => setShowCompose((v) => !v),
-            style: showCompose ? S.btnPrimary : S.btn,
-          }, showCompose ? '收起多面板拼图' : '多面板拼图'),
-          h('button', {
-            onClick: () => { setPreviewVersion((v) => v + 1); list.reload(); auditRes.reload() },
-            style: { ...S.btn, marginLeft: 'auto' },
-          }, '刷新'),
+          h('span', { style: { fontWeight: 650 } }, `工作区 SVG 图件（${figures.length}）`),
+          h('div', {
+            role: 'group',
+            'aria-label': '期刊预设规范',
+            style: { display: 'inline-flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' },
+          }, ...JOURNAL_PRESETS.map((p) => {
+            const active = p.id === presetId
+            return h('button', {
+              key: p.id,
+              type: 'button',
+              className: 'scifig-btn',
+              'aria-pressed': active,
+              onClick: () => applyPreset(p),
+              style: {
+                ...(active ? S.btnGhostActive : S.btn),
+                padding: '3px 9px', fontSize: 11.5, borderRadius: 99,
+              },
+            }, p.label)
+          })),
+          h('div', { style: { marginLeft: 'auto', display: 'flex', gap: 6 } },
+            h('button', {
+              className: showCompose ? 'scifig-btn-primary' : 'scifig-btn',
+              onClick: () => setShowCompose((v) => !v),
+              style: showCompose ? S.btnPrimary : S.btn,
+            }, showCompose ? '收起多面板拼图' : '多面板拼图'),
+            h('button', {
+              className: 'scifig-btn',
+              onClick: () => { setPreviewVersion((v) => v + 1); list.reload(); auditRes.reload() },
+              style: S.btn,
+            }, '刷新'),
+          ),
+        ),
+
+        // Preset spec target strip
+        h('div', {
+          style: {
+            display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+            padding: '7px 12px', marginBottom: 12, borderRadius: 8,
+            background: 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.06))',
+            border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.16))',
+            fontSize: 11.5,
+          },
+        },
+          h('span', { style: { fontWeight: 600 } }, `当前对标：${preset.label}`),
+          h('span', { className: 'scifig-tabular', style: S.code }, `单栏 ${preset.singleMm}mm · 双栏 ${preset.doubleMm}mm`),
+          h('span', { className: 'scifig-tabular', style: S.code }, `最小字号 ≥${preset.minFontPt}pt · 线宽 ≥${preset.minStrokePt}pt · 角标 ${preset.panelTag}`),
+          audit
+            ? h('span', { style: { ...S.pill(fontMeetsPreset ? 'pass' : 'warn'), marginLeft: 'auto' } },
+                fontMeetsPreset
+                  ? `当前图宽 ${widthMmObserved}mm · 字号达标`
+                  : `当前图宽 ${widthMmObserved}mm · 最小字号 ${audit.minFontPtObserved}pt < ${preset.minFontPt}pt`)
+            : null,
         ),
 
         showCompose
-          ? h('div', { style: { ...S.card, background: 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.06))' } },
-              h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '一键多面板拼图（2–6 张 SVG）'),
+          ? h('div', { style: S.well },
+              h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '一键多面板拼图（2–6 张 SVG）'),
               h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
                 ...figures.map((fig) => {
                   const idx = composeSelection.indexOf(fig.path)
@@ -565,9 +1183,9 @@ window.__ModuleLoader__.load({
                     key: fig.path,
                     style: {
                       display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12,
-                      padding: '3px 8px', borderRadius: 7, cursor: 'pointer',
-                      border: `1px solid ${checked ? 'var(--dsw-alias-state-business-primary, #0072B2)' : 'var(--dsw-alias-border-l2, rgba(128,128,128,.28))'}`,
-                      background: checked ? 'rgba(0,114,178,.12)' : 'transparent',
+                      padding: '3px 9px', borderRadius: 7, cursor: 'pointer',
+                      border: `1px solid ${checked ? GHOST_ACTIVE_BORDER : 'var(--dsw-alias-border-l2, rgba(128,128,128,.28))'}`,
+                      background: checked ? GHOST_ACTIVE_BG : 'var(--dsw-alias-bg-layer-1, transparent)',
                     },
                   },
                     h('input', {
@@ -581,27 +1199,29 @@ window.__ModuleLoader__.load({
                 }),
               ),
               h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-                h('select', { 'aria-label': '拼图网格', value: composeLayout, onChange: (e) => setComposeLayout(e.target.value), style: S.select },
+                h('select', { className: 'scifig-select', 'aria-label': '拼图网格', value: composeLayout, onChange: (e) => setComposeLayout(e.target.value), style: S.select },
                   h('option', { value: '1x2' }, '1×2 横排双图'),
                   h('option', { value: '2x1' }, '2×1 竖排双图'),
                   h('option', { value: '1x3' }, '1×3 三联图'),
                   h('option', { value: '2x2' }, '2×2 四宫格'),
                   h('option', { value: '2x3' }, '2×3 六联图'),
                 ),
-                h('select', { 'aria-label': '角标样式', value: composeLabelStyle, onChange: (e) => setComposeLabelStyle(e.target.value), style: S.select },
+                h('select', { className: 'scifig-select', 'aria-label': '角标样式', value: composeLabelStyle, onChange: (e) => setComposeLabelStyle(e.target.value), style: S.select },
                   h('option', { value: 'lowercase-bold' }, 'Nature 小写加粗 (a, b, c)'),
                   h('option', { value: 'uppercase-bold' }, 'Science/Cell 大写加粗 (A, B, C)'),
                   h('option', { value: 'paren-lower' }, 'IEEE 括号小写 ((a), (b))'),
                 ),
                 h('input', {
+                  className: 'scifig-input scifig-tabular',
                   'aria-label': '目标宽度(mm)',
                   value: composeWidthMm,
                   onChange: (e) => setComposeWidthMm(e.target.value),
                   style: { ...S.input, width: 72 },
-                  placeholder: '180',
+                  placeholder: '183',
                 }),
                 h('span', { style: S.hint }, 'mm'),
                 h('input', {
+                  className: 'scifig-input',
                   'aria-label': '输出路径',
                   value: composeOutput,
                   onChange: (e) => setComposeOutput(e.target.value),
@@ -609,98 +1229,162 @@ window.__ModuleLoader__.load({
                   placeholder: 'composed_figure.svg',
                 }),
                 h('button', {
+                  className: 'scifig-btn-primary',
                   onClick: runCompose,
                   disabled: composeBusy || composeSelection.length < 2,
                   style: { ...S.btnPrimary, opacity: composeBusy || composeSelection.length < 2 ? 0.55 : 1 },
                 }, composeBusy ? '拼图中…' : '生成拼图'),
               ),
               composeMsg ? h('div', { style: { ...S.hint, color: 'var(--dsw-alias-state-success-primary, #059669)', marginTop: 6 } }, composeMsg) : null,
-              composeErr ? h('div', { style: { ...S.hint, color: 'var(--dsw-alias-state-error-primary, #ef4444)', marginTop: 6 } }, composeErr) : null,
+              composeErr ? h('div', { style: { ...S.hint, color: 'var(--dsw-alias-state-error-primary, #dc2626)', marginTop: 6 } }, composeErr) : null,
             )
           : null,
 
         figures.length === 0
           ? h(Empty, null, '当前工作区暂无 .svg 图件。运行绘图脚本生成 SVG 后点击刷新，即可进行重叠/越界/字号/细线质检。')
           : h('div', null,
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 } },
+              // File selector bar
+              h('div', { style: { display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 12 } },
                 ...figures.map((fig) => {
                   const selected = fig.path === selectedPath
                   return h('button', {
                     key: fig.path,
-                    onClick: () => { setSelectedPath(fig.path); setActiveFindingId('') },
+                    className: 'scifig-btn',
+                    onClick: () => { setSelectedPath(fig.path); setActiveFindingId(''); setHoveredFindingId('') },
                     style: {
-                      ...S.btn,
+                      ...(selected ? S.btnGhostActive : S.btn),
                       display: 'inline-flex', alignItems: 'center', gap: 6,
-                      borderColor: selected ? 'var(--dsw-alias-state-business-primary, #0072B2)' : 'var(--dsw-alias-border-l2, rgba(128,128,128,.28))',
-                      background: selected ? 'rgba(0,114,178,.12)' : 'var(--dsw-alias-bg-layer-1, transparent)',
-                      fontWeight: selected ? 600 : 400,
                     },
                   },
                     h('span', { style: { ...S.dot(fig.status), marginTop: 0 } }),
                     h('span', null, fig.path),
-                    h('span', { style: S.code }, `${fig.score}`),
+                    h('span', { className: 'scifig-tabular', style: S.code }, `${fig.score}`),
                   )
                 }),
               ),
+
               auditRes.status === 'loading' && audit === undefined ? h(Loading, { label: '运行 SVG 排版质检…' }) : null,
               auditRes.status === 'failed' ? h(Failure, { message: auditRes.error, onRetry: auditRes.reload }) : null,
+
               audit
-                ? h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(280px, 1.35fr) minmax(240px, 1fr)', gap: 14, alignItems: 'start' } },
+                ? h('div', { className: 'scifig-audit-layout' },
+                    // Left column: Canvas Controls + SVG Paper/Grid Preview with Numbered Callout Pins
                     h('div', null,
                       h('div', { style: { ...S.toolbar, marginBottom: 8 } },
                         h('span', { style: S.pill(audit.status) }, `${String(audit.status).toUpperCase()} · ${audit.score}/100`),
-                        h('span', { style: S.code }, `${audit.widthPt}×${audit.heightPt} pt`),
-                        h('label', { style: { ...S.hint, marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' } },
+                        h('span', { className: 'scifig-tabular', style: S.code }, `${audit.widthPt}×${audit.heightPt} pt`),
+                        // Zoom segmented control
+                        h('div', { role: 'group', 'aria-label': '画布缩放', style: { ...S.segTrack, marginLeft: 'auto' } },
+                          ...['fit', '100%', '150%'].map((z) => h('button', {
+                            key: z,
+                            type: 'button',
+                            'aria-pressed': zoomMode === z,
+                            onClick: () => setZoomMode(z),
+                            style: S.segBtn(zoomMode === z),
+                          }, z === 'fit' ? '适应' : z))),
+                        // Backdrop toggle
+                        h('div', { role: 'group', 'aria-label': '画布底衬', style: S.segTrack },
+                          h('button', { type: 'button', 'aria-pressed': backdropMode === 'paper', onClick: () => setBackdropMode('paper'), style: S.segBtn(backdropMode === 'paper') }, '白纸'),
+                          h('button', { type: 'button', 'aria-pressed': backdropMode === 'grid', onClick: () => setBackdropMode('grid'), style: S.segBtn(backdropMode === 'grid') }, '网格'),
+                        ),
+                        h('label', { style: { ...S.hint, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' } },
                           h('input', { type: 'checkbox', checked: showOverlays, onChange: (e) => setShowOverlays(e.target.checked) }),
-                          '显示质检高亮框',
+                          '编号标注',
                         ),
                       ),
                       h(FigureAuditPreview, {
                         path: selectedPath,
                         audit,
                         showOverlays,
-                        activeFindingId,
+                        spotlightId,
+                        onHoverFinding: setHoveredFindingId,
+                        onToggleFinding: (id) => setActiveFindingId((cur) => (cur === id ? '' : id)),
+                        zoomMode,
+                        backdropMode,
                         version: previewVersion,
                       }),
                     ),
+
+                    // Right column: Metrics + Bidirectional Spotlight Issue Cards
                     h('div', null,
-                      h('div', { style: { ...S.stat, gap: 12, marginBottom: 10 } },
-                        h(Stat, { value: audit.errorCount, label: '错误' }),
-                        h(Stat, { value: audit.warnCount, label: '警告' }),
+                      h('div', { style: { ...S.card, display: 'flex', gap: 14, flexWrap: 'wrap', padding: '10px 13px', marginBottom: 10 } },
+                        h(Stat, { value: audit.errorCount, label: '错误', color: audit.errorCount > 0 ? 'var(--dsw-alias-state-error-primary, #dc2626)' : undefined }),
+                        h(Stat, { value: audit.warnCount, label: '警告', color: audit.warnCount > 0 ? 'var(--dsw-alias-state-warn-primary, #d97706)' : undefined }),
                         h(Stat, { value: audit.textCount, label: '文本标签' }),
                         h(Stat, { value: audit.minFontPtObserved !== undefined ? `${audit.minFontPtObserved}pt` : '—', label: '最小字号' }),
                         h(Stat, { value: audit.minStrokePtObserved !== undefined ? `${audit.minStrokePtObserved}pt` : '—', label: '最细线宽' }),
                       ),
                       (audit.findings || []).length === 0
-                        ? h('div', { style: { ...S.card, borderColor: 'rgba(0,158,115,.4)', background: 'rgba(0,158,115,.08)' } },
-                            h('div', { style: { fontWeight: 600, color: 'var(--dsw-alias-state-success-primary, #059669)' } }, '质检通过'),
+                        ? h('div', {
+                            style: {
+                              ...S.card,
+                              borderLeft: '3.5px solid var(--dsw-alias-state-success-primary, #10b981)',
+                            },
+                          },
+                            h('div', { style: { fontWeight: 650, color: 'var(--dsw-alias-state-success-primary, #059669)', marginBottom: 3 } }, '质检通过'),
                             h('div', { style: S.hint }, '未检出文字重叠、越界、字号过小、缺失坐标轴或细线问题。'),
                           )
                         : h('div', null,
-                            h('div', { style: { ...S.hint, marginBottom: 6 } }, '点击问题项可在左侧图件中聚焦对应位置：'),
-                            ...(audit.findings || []).map((f) => {
-                              const selected = activeFindingId === f.id
+                            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 } },
+                              h('span', { style: S.hint }, '悬停或点击编号卡片与画布图钉双向聚焦：'),
+                              activeFindingId
+                                ? h('button', {
+                                    className: 'scifig-btn',
+                                    onClick: () => setActiveFindingId(''),
+                                    style: { ...S.btn, padding: '2px 8px', fontSize: 11 },
+                                  }, '取消聚焦')
+                                : null,
+                            ),
+                            ...(audit.findings || []).map((f, idx) => {
+                              const num = idx + 1
+                              const isTarget = spotlightId === f.id
+                              const isPinned = activeFindingId === f.id
+                              const dimmed = Boolean(spotlightId) && !isTarget
+                              const color = overlayStrokeColor(f.rule)
                               return h('div', {
                                 key: f.id,
                                 role: 'button',
                                 tabIndex: 0,
-                                onClick: () => setActiveFindingId((cur) => cur === f.id ? '' : f.id),
+                                className: 'scifig-card-interactive',
+                                onMouseEnter: () => setHoveredFindingId(f.id),
+                                onMouseLeave: () => setHoveredFindingId(''),
+                                onClick: () => setActiveFindingId((cur) => (cur === f.id ? '' : f.id)),
+                                onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveFindingId((cur) => (cur === f.id ? '' : f.id)) } },
                                 style: {
                                   ...S.card,
                                   cursor: 'pointer',
-                                  borderColor: selected
-                                    ? overlayStrokeColor(f.rule)
-                                    : f.severity === 'error'
-                                      ? 'rgba(213,94,0,.45)'
-                                      : 'rgba(217,119,6,.45)',
-                                  background: selected ? 'rgba(0,114,178,.12)' : 'var(--dsw-alias-bg-layer-1, transparent)',
+                                  opacity: dimmed ? 0.52 : 1,
+                                  borderTop: `1px solid ${isTarget ? color : 'var(--dsw-alias-border-l1, rgba(128,128,128,.22))'}`,
+                                  borderRight: `1px solid ${isTarget ? color : 'var(--dsw-alias-border-l1, rgba(128,128,128,.22))'}`,
+                                  borderBottom: `1px solid ${isTarget ? color : 'var(--dsw-alias-border-l1, rgba(128,128,128,.22))'}`,
+                                  borderLeft: `3.5px solid ${color}`,
+                                  background: isTarget ? GHOST_ACTIVE_BG : 'var(--dsw-alias-bg-layer-1, transparent)',
                                 },
                               },
-                                h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 } },
+                                h('div', { style: { display: 'flex', gap: 7, alignItems: 'center', marginBottom: 5 } },
+                                  h('span', {
+                                    className: 'scifig-tabular',
+                                    style: {
+                                      width: 20, height: 20, borderRadius: 99, background: color, color: '#ffffff',
+                                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                      fontSize: 11, fontWeight: 700, flexShrink: 0,
+                                    },
+                                  }, String(num)),
                                   h('span', { style: S.pill(f.severity === 'error' ? 'fail' : 'warn') }, f.severity === 'error' ? '错误' : '警告'),
                                   h('code', { style: S.code }, f.rule),
+                                  isPinned ? h('span', { style: { ...S.badgeMuted, marginLeft: 'auto', fontSize: 10.5 } }, '已锁定') : null,
                                 ),
-                                h('div', { style: { fontSize: 12, lineHeight: 1.5 } }, f.message),
+                                h('div', { style: { fontSize: 12.5, lineHeight: 1.5 } }, f.message),
+                                isTarget
+                                  ? h('div', {
+                                      style: {
+                                        marginTop: 8, padding: '7px 9px', borderRadius: 7, fontSize: 11.5, lineHeight: 1.55,
+                                        background: 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.08))',
+                                        border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.18))',
+                                        color: 'var(--dsw-alias-label-secondary, inherit)',
+                                      },
+                                    }, h('strong', { style: { color: 'var(--dsw-alias-label-primary, inherit)' } }, '修复建议：'), fixSuggestionForRule(f.rule))
+                                  : null,
                               )
                             }),
                           ),
@@ -735,13 +1419,13 @@ window.__ModuleLoader__.load({
 
       return h('div', null,
         h('div', { style: S.toolbar },
-          h('div', { style: { fontSize: 14, fontWeight: 600 } }, `${skills.length} 个随包原创技能`),
+          h('div', { style: { fontSize: 14, fontWeight: 650 } }, `${skills.length} 个随包原创技能`),
           h('div', { style: S.hint }, '注册于 DSH 技能目录，与 6 个工具协同使用'),
-          h('button', { onClick: skillsRes.reload, style: { ...S.btn, marginLeft: 'auto' } }, '刷新'),
+          h('button', { className: 'scifig-btn', onClick: skillsRes.reload, style: { ...S.btn, marginLeft: 'auto' } }, '刷新'),
         ),
         ...skills.map((skill) => h('div', { key: skill.name, style: S.card },
           h('div', { style: { display: 'flex', gap: 8, alignItems: 'baseline' } },
-            h('span', { style: { fontWeight: 600 } }, skill.name),
+            h('span', { style: { fontWeight: 650 } }, skill.name),
             h('span', { style: { ...S.code, marginLeft: 'auto' } }, `${skill.files} 个文件`),
           ),
           h('div', { style: { ...S.hint, marginTop: 3 } }, skill.description),
@@ -751,27 +1435,28 @@ window.__ModuleLoader__.load({
         selected
           ? h('div', { style: { ...S.card, marginTop: 14 } },
               h('div', { style: { ...S.toolbar, marginBottom: 8 } },
-                h('span', { style: { fontWeight: 600 } }, '期刊版式与色盲友好调色板速查'),
-                h('select', { 'aria-label': '期刊', value: journal, onChange: (e) => setJournal(e.target.value), style: S.select },
+                h('span', { style: { fontWeight: 650 } }, '期刊版式与色盲友好调色板速查'),
+                h('select', { className: 'scifig-select', 'aria-label': '期刊', value: journal, onChange: (e) => setJournal(e.target.value), style: S.select },
                   ...journals.map((j) => h('option', { key: j.id, value: j.id }, j.name))),
-                h('select', { 'aria-label': '栏宽', value: columnMode, onChange: (e) => setColumnMode(e.target.value), style: S.select },
+                h('select', { className: 'scifig-select', 'aria-label': '栏宽', value: columnMode, onChange: (e) => setColumnMode(e.target.value), style: S.select },
                   h('option', { value: 'single' }, '单栏'),
                   h('option', { value: 'one_half' }, '1.5 栏'),
                   h('option', { value: 'double' }, '双栏'),
                 ),
-                h('select', { 'aria-label': '调色板', value: palette, onChange: (e) => setPalette(e.target.value), style: S.select },
+                h('select', { className: 'scifig-select', 'aria-label': '调色板', value: palette, onChange: (e) => setPalette(e.target.value), style: S.select },
                   ...palettes.map((p) => h('option', { key: p.id, value: p.id }, p.name))),
                 h('button', {
+                  className: 'scifig-btn-primary',
                   onClick: async () => {
                     const ok = await copyText(selected.matplotlibSnippet)
                     if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1400) }
                   },
                   style: { ...S.btnPrimary, marginLeft: 'auto' },
-                }, copied ? '已复制 rcParams' : '复制 rcParams'),
+                }, copied ? '✓ 已复制 rcParams' : '复制 rcParams'),
               ),
-              h('div', { style: { ...S.hint, marginBottom: 8 } },
+              h('div', { className: 'scifig-tabular', style: { ...S.hint, marginBottom: 8 } },
                 `版宽：${selected.journal.selectedWidthMm} mm（${selected.journal.selectedWidthIn} in） · 最小字号 ${selected.journal.minFontPt}pt · 坐标轴 ${selected.journal.axesLineWidthPt}pt · 面板标号 ${selected.journal.panelLabelFormat}`),
-              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 } },
+              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 } },
                 ...(selected.palette.colors || []).map((c) => h('div', {
                   key: c.name,
                   style: {
@@ -822,8 +1507,8 @@ window.__ModuleLoader__.load({
 
     function SciFigPanel() {
       const [tab, setTab] = useState(initialTab)
-      return h('div', { style: S.wrap },
-        h('style', null, '@keyframes scifig-spin{to{transform:rotate(360deg)}}'),
+      return h('div', { className: 'scifig-root', style: S.wrap },
+        h('style', { 'data-scifig-styles': '' }, SCOPED_CSS),
         h('div', { style: S.head },
           h('div', { style: S.title },
             h(SciFigIcon, { size: 16 }),
