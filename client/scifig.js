@@ -62,78 +62,83 @@ window.__ModuleLoader__.load({
     const S = {
       wrap: {
         display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0,
-        fontSize: 13, color: 'var(--dsh-text-primary, #111827)',
+        fontSize: 13, color: 'var(--dsw-alias-label-primary, inherit)',
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Helvetica Neue", sans-serif',
       },
       head: {
-        display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px',
-        borderBottom: '1px solid var(--dsh-border, rgba(120,120,120,.22))', flexShrink: 0,
+        display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px', flexWrap: 'wrap',
+        borderBottom: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.24))', flexShrink: 0,
       },
       title: { fontSize: 14, fontWeight: 650, letterSpacing: '.01em', display: 'flex', alignItems: 'center', gap: 8 },
       badgeMuted: {
         fontSize: 11, fontWeight: 500, padding: '2px 7px', borderRadius: 99,
-        background: 'var(--dsh-fill-secondary, rgba(120,120,120,.12))',
-        color: 'var(--dsh-text-secondary, #4b5563)',
+        background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.12))',
+        color: 'var(--dsw-alias-label-secondary, inherit)',
       },
       tabs: {
         display: 'flex', gap: 2, marginLeft: 'auto',
-        background: 'var(--dsh-fill-secondary, rgba(120,120,120,.1))', padding: 3, borderRadius: 9,
+        background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.1))', padding: 3, borderRadius: 9,
       },
       tab: {
-        border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 12.5,
-        padding: '5px 12px', borderRadius: 7, color: 'var(--dsh-text-secondary, #4b5563)',
+        border: '1px solid transparent', background: 'transparent', cursor: 'pointer', fontSize: 12.5,
+        padding: '5px 12px', borderRadius: 7, color: 'var(--dsw-alias-label-secondary, inherit)',
       },
       tabOn: {
-        background: 'var(--dsh-surface, #ffffff)', color: 'var(--dsh-text-primary, #111827)',
+        background: 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.18))',
+        color: 'var(--dsw-alias-label-primary, inherit)',
+        border: '1px solid var(--dsw-alias-border-l1, transparent)',
         fontWeight: 600, boxShadow: '0 1px 2px rgba(0,0,0,.12)',
       },
       body: { overflow: 'auto', padding: '16px 18px 28px', minHeight: 0, flex: 1 },
       toolbar: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 },
       btn: {
-        border: '1px solid var(--dsh-border, rgba(120,120,120,.32))', background: 'transparent',
+        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.32))',
+        background: 'var(--dsw-alias-bg-layer-1, transparent)',
         cursor: 'pointer', fontSize: 12, padding: '4px 10px', borderRadius: 7, color: 'inherit',
       },
       btnPrimary: {
         border: '1px solid transparent', background: '#0072B2', color: '#ffffff',
         cursor: 'pointer', fontSize: 12, fontWeight: 500, padding: '5px 12px', borderRadius: 7,
       },
-      hint: { color: 'var(--dsh-text-tertiary, #6b7280)', fontSize: 12, lineHeight: 1.6 },
+      hint: { color: 'var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit))', fontSize: 12, lineHeight: 1.6 },
       card: {
-        border: '1px solid var(--dsh-border, rgba(120,120,120,.22))',
+        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.24))',
         borderRadius: 10, padding: '11px 13px', marginBottom: 10,
-        background: 'var(--dsh-surface, transparent)',
+        background: 'var(--dsw-alias-bg-layer-1, transparent)',
       },
       code: {
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        fontSize: 11.5, color: 'var(--dsh-text-secondary, #4b5563)',
+        fontSize: 11.5, color: 'var(--dsw-alias-label-secondary, inherit)',
       },
       select: {
         fontSize: 12, padding: '5px 8px', borderRadius: 7, maxWidth: 420,
-        border: '1px solid var(--dsh-border, rgba(120,120,120,.32))',
-        background: 'var(--dsh-surface, transparent)', color: 'inherit',
+        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.32))',
+        background: 'var(--dsw-specific-input-major, var(--dsw-alias-bg-layer-2, transparent))',
+        color: 'var(--dsw-alias-label-primary, inherit)',
       },
       input: {
         fontSize: 12, padding: '5px 8px', borderRadius: 7, boxSizing: 'border-box',
-        border: '1px solid var(--dsh-border, rgba(120,120,120,.32))',
-        background: 'var(--dsh-surface, transparent)', color: 'inherit', outline: 'none',
+        border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.32))',
+        background: 'var(--dsw-specific-input-major, var(--dsw-alias-bg-layer-2, transparent))',
+        color: 'var(--dsw-alias-label-primary, inherit)', outline: 'none',
       },
       stat: { display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 12, alignItems: 'flex-start' },
       statNum: { fontSize: 17, fontWeight: 650, lineHeight: 1.15 },
-      statLabel: { color: 'var(--dsh-text-tertiary, #6b7280)', fontSize: 11.5, marginTop: 2 },
+      statLabel: { color: 'var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit))', fontSize: 11.5, marginTop: 2 },
       dot: (state) => ({
         width: 8, height: 8, borderRadius: 4, flexShrink: 0, marginTop: 5,
         background: state === 'ready' || state === 'pass'
-          ? '#009E73'
+          ? 'var(--dsw-alias-state-success-primary, #009E73)'
           : state === 'warn'
-            ? '#D97706'
-            : '#D55E00',
+            ? 'var(--dsw-alias-state-warn-primary, #D97706)'
+            : 'var(--dsw-alias-state-error-primary, #D55E00)',
       }),
       pill: (tone) => {
         const map = {
-          pass: { bg: 'rgba(0,158,115,.12)', fg: '#047857', border: 'rgba(0,158,115,.35)' },
-          warn: { bg: 'rgba(217,119,6,.12)', fg: '#b45309', border: 'rgba(217,119,6,.35)' },
-          fail: { bg: 'rgba(213,94,0,.12)', fg: '#c2410c', border: 'rgba(213,94,0,.38)' },
-          info: { bg: 'rgba(0,114,178,.1)', fg: '#0072B2', border: 'rgba(0,114,178,.3)' },
+          pass: { bg: 'rgba(0,158,115,.14)', fg: 'var(--dsw-alias-state-success-primary, #059669)', border: 'rgba(0,158,115,.38)' },
+          warn: { bg: 'rgba(217,119,6,.14)', fg: 'var(--dsw-alias-state-warn-primary, #d97706)', border: 'rgba(217,119,6,.38)' },
+          fail: { bg: 'rgba(213,94,0,.15)', fg: 'var(--dsw-alias-state-error-primary, #ea580c)', border: 'rgba(213,94,0,.4)' },
+          info: { bg: 'rgba(0,114,178,.14)', fg: 'var(--dsw-alias-state-business-primary, #0284c7)', border: 'rgba(0,114,178,.36)' },
         }
         const c = map[tone] || map.info
         return {
@@ -253,7 +258,7 @@ window.__ModuleLoader__.load({
             h('div', { style: S.hint }, row.enables),
             row.hint
               ? h('div', { style: { display: 'flex', gap: 8, alignItems: 'baseline', marginTop: 5 } },
-                  h('code', { style: { ...S.code, color: '#b45309', flex: 1, wordBreak: 'break-all' } }, row.hint),
+                  h('code', { style: { ...S.code, color: 'var(--dsw-alias-state-warn-primary, #d97706)', flex: 1, wordBreak: 'break-all' } }, row.hint),
                   h('button', {
                     onClick: async () => { await copyText(row.hint); flash(row.id) },
                     style: { ...S.btn, padding: '2px 8px' },
@@ -354,7 +359,7 @@ window.__ModuleLoader__.load({
                             key: colName,
                             style: {
                               textAlign: 'left', padding: '5px 8px', fontWeight: 600,
-                              borderBottom: '1px solid var(--dsh-border, rgba(120,120,120,.25))',
+                              borderBottom: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.25))',
                               whiteSpace: 'nowrap',
                             },
                           }, colName)))),
@@ -364,7 +369,7 @@ window.__ModuleLoader__.load({
                               key: colName,
                               style: {
                                 padding: '4px 8px',
-                                borderBottom: '1px solid var(--dsh-border, rgba(120,120,120,.12))',
+                                borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.12))',
                                 whiteSpace: 'nowrap',
                                 fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                                 fontSize: 11.5,
@@ -437,7 +442,7 @@ window.__ModuleLoader__.load({
       return h('div', {
         style: {
           position: 'relative', width: '100%', background: '#ffffff',
-          border: '1px solid var(--dsh-border, rgba(120,120,120,.28))',
+          border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.28))',
           borderRadius: 8, overflow: 'hidden',
         },
       },
@@ -550,7 +555,7 @@ window.__ModuleLoader__.load({
         ),
 
         showCompose
-          ? h('div', { style: { ...S.card, background: 'var(--dsh-fill-secondary, rgba(120,120,120,.05))' } },
+          ? h('div', { style: { ...S.card, background: 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.06))' } },
               h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '一键多面板拼图（2–6 张 SVG）'),
               h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 } },
                 ...figures.map((fig) => {
@@ -561,8 +566,8 @@ window.__ModuleLoader__.load({
                     style: {
                       display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12,
                       padding: '3px 8px', borderRadius: 7, cursor: 'pointer',
-                      border: `1px solid ${checked ? '#0072B2' : 'var(--dsh-border, rgba(120,120,120,.28))'}`,
-                      background: checked ? 'rgba(0,114,178,.09)' : 'transparent',
+                      border: `1px solid ${checked ? 'var(--dsw-alias-state-business-primary, #0072B2)' : 'var(--dsw-alias-border-l2, rgba(128,128,128,.28))'}`,
+                      background: checked ? 'rgba(0,114,178,.12)' : 'transparent',
                     },
                   },
                     h('input', {
@@ -609,8 +614,8 @@ window.__ModuleLoader__.load({
                   style: { ...S.btnPrimary, opacity: composeBusy || composeSelection.length < 2 ? 0.55 : 1 },
                 }, composeBusy ? '拼图中…' : '生成拼图'),
               ),
-              composeMsg ? h('div', { style: { ...S.hint, color: '#047857', marginTop: 6 } }, composeMsg) : null,
-              composeErr ? h('div', { style: { ...S.hint, color: '#dc2626', marginTop: 6 } }, composeErr) : null,
+              composeMsg ? h('div', { style: { ...S.hint, color: 'var(--dsw-alias-state-success-primary, #059669)', marginTop: 6 } }, composeMsg) : null,
+              composeErr ? h('div', { style: { ...S.hint, color: 'var(--dsw-alias-state-error-primary, #ef4444)', marginTop: 6 } }, composeErr) : null,
             )
           : null,
 
@@ -626,8 +631,8 @@ window.__ModuleLoader__.load({
                     style: {
                       ...S.btn,
                       display: 'inline-flex', alignItems: 'center', gap: 6,
-                      borderColor: selected ? '#0072B2' : 'var(--dsh-border, rgba(120,120,120,.28))',
-                      background: selected ? 'rgba(0,114,178,.08)' : 'transparent',
+                      borderColor: selected ? 'var(--dsw-alias-state-business-primary, #0072B2)' : 'var(--dsw-alias-border-l2, rgba(128,128,128,.28))',
+                      background: selected ? 'rgba(0,114,178,.12)' : 'var(--dsw-alias-bg-layer-1, transparent)',
                       fontWeight: selected ? 600 : 400,
                     },
                   },
@@ -667,8 +672,8 @@ window.__ModuleLoader__.load({
                         h(Stat, { value: audit.minStrokePtObserved !== undefined ? `${audit.minStrokePtObserved}pt` : '—', label: '最细线宽' }),
                       ),
                       (audit.findings || []).length === 0
-                        ? h('div', { style: { ...S.card, borderColor: 'rgba(0,158,115,.4)', background: 'rgba(0,158,115,.06)' } },
-                            h('div', { style: { fontWeight: 600, color: '#047857' } }, '质检通过'),
+                        ? h('div', { style: { ...S.card, borderColor: 'rgba(0,158,115,.4)', background: 'rgba(0,158,115,.08)' } },
+                            h('div', { style: { fontWeight: 600, color: 'var(--dsw-alias-state-success-primary, #059669)' } }, '质检通过'),
                             h('div', { style: S.hint }, '未检出文字重叠、越界、字号过小、缺失坐标轴或细线问题。'),
                           )
                         : h('div', null,
@@ -686,9 +691,9 @@ window.__ModuleLoader__.load({
                                   borderColor: selected
                                     ? overlayStrokeColor(f.rule)
                                     : f.severity === 'error'
-                                      ? 'rgba(213,94,0,.4)'
-                                      : 'rgba(217,119,6,.4)',
-                                  background: selected ? 'rgba(0,114,178,.06)' : 'var(--dsh-surface, transparent)',
+                                      ? 'rgba(213,94,0,.45)'
+                                      : 'rgba(217,119,6,.45)',
+                                  background: selected ? 'rgba(0,114,178,.12)' : 'var(--dsw-alias-bg-layer-1, transparent)',
                                 },
                               },
                                 h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 } },
@@ -771,7 +776,7 @@ window.__ModuleLoader__.load({
                   key: c.name,
                   style: {
                     display: 'inline-flex', alignItems: 'center', gap: 5,
-                    border: '1px solid var(--dsh-border, rgba(120,120,120,.25))',
+                    border: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.25))',
                     borderRadius: 6, padding: '2px 7px', fontSize: 11.5,
                   },
                 },

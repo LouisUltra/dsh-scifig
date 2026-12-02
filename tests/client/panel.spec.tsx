@@ -231,4 +231,12 @@ describe('SciFig 4-tab panel UI', () => {
     expect(screen.getByText('simulated route failure')).toBeTruthy()
     expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
   })
+
+  it('uses native EduWork --dsw-alias theme tokens without hardcoded dark-on-dark fallback text', () => {
+    const source = readFileSync(BUNDLE, 'utf8')
+    expect(source).toContain('var(--dsw-alias-label-primary, inherit)')
+    expect(source).toContain('var(--dsw-alias-bg-layer-1, transparent)')
+    expect(source).toContain('var(--dsw-alias-bg-layer-2, rgba(128,128,128,.18))')
+    expect(source).not.toMatch(/--dsh-text-primary|--dsh-surface|--dsh-border|#111827|#4b5563|#6b7280/)
+  })
 })
