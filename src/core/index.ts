@@ -38,6 +38,8 @@ export {
   type ColumnType,
   type NumericStats,
   type CategoricalLevel,
+  type GroupSummaryEntry,
+  type GroupSummary,
   type ColumnProfile,
   type DatasetProfile,
   type ProfileOptions,

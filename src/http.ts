@@ -8,7 +8,7 @@
  * @module @louisultra/dsh-scifig/http
  */
 import { mkdir, readdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
-import { dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   auditSvg,
@@ -20,8 +20,17 @@ import {
   profileDatasetContent,
   SciFigError,
   withinWorkspace,
+  type DatasetProfile,
   type PanelLabelStyle,
+  type SvgAuditOptions,
+  type SvgAuditResult,
 } from './core/index.ts'
+
+export interface WorkspaceEntry {
+  readonly id: string
+  readonly path: string
+  readonly name: string
+}
 
 export interface ConnectionLike {
   readonly fetch?: {
@@ -35,8 +44,9 @@ export interface ConnectionLike {
 }
 
 export interface HttpContext {
-  /** Workspace root the panel browses. */
-  readonly workspace: (request?: Request) => string
+  /** Workspace root the panel browses; undefined when no workspace is registered/selected. */
+  readonly workspace: (request?: Request) => string | undefined
+  readonly workspaces?: () => readonly WorkspaceEntry[]
   readonly log?: (message: string) => void
   readonly withWrite?: <T>(path: string, task: () => Promise<T>) => Promise<T>
   readonly resolvePythonExecutable?: () => string | undefined
@@ -45,6 +55,43 @@ export interface HttpContext {
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const
 const SKIP_DIRS = new Set(['node_modules', '.git', 'lib', 'dist', 'build', '.next', '.venv', 'venv', '__pycache__'])
 const DATASET_EXTS = new Set(['.csv', '.tsv', '.tab', '.json'])
+const MAX_CACHE_ENTRIES = 200
+
+function setBoundedCache<T>(cache: Map<string, T>, key: string, value: T): void {
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  cache.set(key, value)
+}
+
+function parseAuditQueryOptions(url: URL | undefined): {
+  readonly auditOpts: SvgAuditOptions
+  readonly cacheTag: string
+  readonly targetWidthMm?: number
+} {
+  if (url === undefined) return { auditOpts: {}, cacheTag: '' }
+  const parsePos = (name: string, min: number, max: number): number | undefined => {
+    const raw = url.searchParams.get(name)
+    if (raw === null || raw.trim().length === 0) return undefined
+    const n = Number(raw)
+    if (!Number.isFinite(n) || n < min || n > max) return undefined
+    return n
+  }
+  const minFontPt = parsePos('minFontPt', 1, 72)
+  const minStrokePt = parsePos('minStrokePt', 0.05, 20)
+  const targetWidthMm = parsePos('targetWidthMm', 20, 500)
+  const auditOpts: SvgAuditOptions = {
+    ...(minFontPt !== undefined ? { minFontPt } : {}),
+    ...(minStrokePt !== undefined ? { minStrokePt } : {}),
+  }
+  const cacheTag = `${minFontPt ?? ''}|${minStrokePt ?? ''}`
+  return {
+    auditOpts,
+    cacheTag,
+    ...(targetWidthMm !== undefined ? { targetWidthMm } : {}),
+  }
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS })
@@ -126,7 +173,12 @@ async function findDatasets(workspaceRaw: string): Promise<Array<{ path: string;
 }
 
 /** Find SVG figures inside the workspace with quick publication audit summaries. */
-async function findFigures(workspaceRaw: string): Promise<Array<{
+async function findFigures(
+  workspaceRaw: string,
+  auditOpts: SvgAuditOptions,
+  cacheTag: string,
+  auditCache: Map<string, SvgAuditResult>,
+): Promise<Array<{
   path: string
   sizeBytes: number
   updatedAt: string
@@ -170,8 +222,13 @@ async function findFigures(workspaceRaw: string): Promise<Array<{
       try {
         const info = await stat(full)
         if (info.size > 10 * 1024 * 1024) continue
-        const raw = await readFile(full, 'utf8')
-        const audit = auditSvg(raw)
+        const cacheKey = `${full}|${info.mtimeMs}|${info.size}|${cacheTag}`
+        let audit = auditCache.get(cacheKey)
+        if (audit === undefined) {
+          const raw = await readFile(full, 'utf8')
+          audit = auditSvg(raw, auditOpts)
+          setBoundedCache(auditCache, cacheKey, audit)
+        }
         found.push({
           path: relative(root, full).split(sep).join('/'),
           sizeBytes: info.size,
@@ -197,6 +254,8 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
   const register = connection?.fetch?.register
   if (typeof register !== 'function') return false
 
+  const datasetCache = new Map<string, DatasetProfile>()
+  const auditCache = new Map<string, SvgAuditResult>()
   const writeChains = new Map<string, Promise<unknown>>()
   const localWriteLock = async <T>(key: string, task: () => Promise<T>): Promise<T> => {
     const previous = writeChains.get(key) ?? Promise.resolve()
@@ -224,6 +283,14 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
     }
   }
 
+  const requireWorkspace = (request: Request): { readonly ws: string } | { readonly response: Response } => {
+    const ws = ctx.workspace(request)
+    if (typeof ws !== 'string' || ws.trim().length === 0) {
+      return { response: json({ error: '未检测到可用工作区，请先在左侧栏打开或选择工作区' }, 400) }
+    }
+    return { ws }
+  }
+
   const readJsonBody = async (request: Request): Promise<{ body: Record<string, unknown> } | { error: string }> => {
     try {
       const parsed: unknown = await request.json()
@@ -236,6 +303,25 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
     }
   }
 
+  // 0. Registered workspaces list
+  register({
+    path: '/api/scifig/workspaces',
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: guard(async (request) => {
+      const list = ctx.workspaces?.()
+      if (list !== undefined) {
+        return json({ workspaces: list })
+      }
+      const single = ctx.workspace(request)
+      return json({
+        workspaces: typeof single === 'string' && single.length > 0
+          ? [{ id: 'default', path: single, name: basename(single) || single }]
+          : [],
+      })
+    }),
+  })
+
   // 1. Environment probe
   register({
     path: '/api/scifig/env',
@@ -244,13 +330,14 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
     fetch: guard(async (request) => {
       const py = ctx.resolvePythonExecutable?.()
       const summary = await probeSciFigEnvironment(py !== undefined ? { pythonExecutable: py } : {})
+      const ws = ctx.workspace(request)
       return json({
         rows: summary.rows,
         ready: summary.ready,
         total: summary.total,
         plottingReady: summary.plottingReady,
         vectorToolsReady: summary.vectorToolsReady,
-        workspace: ctx.workspace(request),
+        workspace: ws ?? '',
       })
     }),
   })
@@ -260,22 +347,39 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
     path: '/api/scifig/datasets',
     methods: ['GET'],
     requestBody: 'buffered',
-    fetch: guard(async (request) => json({
-      datasets: await findDatasets(ctx.workspace(request)),
-    })),
+    fetch: guard(async (request) => {
+      const resolved = requireWorkspace(request)
+      if ('response' in resolved) return resolved.response
+      return json({
+        datasets: await findDatasets(resolved.ws),
+      })
+    }),
   })
 
-  // 3. Profile one workspace dataset
+  // 3. Profile one workspace dataset (cached by path, mtimeMs, size)
   register({
     path: '/api/scifig/dataset',
     methods: ['GET'],
     requestBody: 'buffered',
     fetch: guard(async (request) => {
+      const resolved = requireWorkspace(request)
+      if ('response' in resolved) return resolved.response
       const url = safeUrl(request)
       if (url === undefined) return json({ error: 'invalid request url' }, 400)
       const rel = url.searchParams.get('path') ?? ''
-      const absolute = await withinWorkspace(ctx.workspace(request), rel)
+      const absolute = await withinWorkspace(resolved.ws, rel)
       if (absolute === undefined) return json({ error: 'path escapes the workspace' }, 400)
+      let info
+      try {
+        info = await stat(absolute)
+      } catch (error) {
+        return json({ error: `cannot read dataset: ${error instanceof Error ? error.message : String(error)}` }, 404)
+      }
+      const cacheKey = `${absolute}|${info.mtimeMs}|${info.size}`
+      const cached = datasetCache.get(cacheKey)
+      if (cached !== undefined) {
+        return json({ path: rel, ...cached })
+      }
       let raw: string
       try {
         raw = await readFile(absolute, 'utf8')
@@ -284,6 +388,7 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
       }
       try {
         const profile = profileDatasetContent(raw, { filePath: absolute, previewLimit: 15 })
+        setBoundedCache(datasetCache, cacheKey, profile)
         return json({ path: rel, ...profile })
       } catch (error) {
         return json({ error: `invalid dataset: ${error instanceof Error ? error.message : String(error)}` }, 400)
@@ -291,27 +396,50 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
     }),
   })
 
-  // 4. Workspace SVG gallery
+  // 4. Workspace SVG gallery (honors preset minFontPt / minStrokePt)
   register({
     path: '/api/scifig/figures',
     methods: ['GET'],
     requestBody: 'buffered',
-    fetch: guard(async (request) => json({
-      figures: await findFigures(ctx.workspace(request)),
-    })),
+    fetch: guard(async (request) => {
+      const resolved = requireWorkspace(request)
+      if ('response' in resolved) return resolved.response
+      const { auditOpts, cacheTag } = parseAuditQueryOptions(safeUrl(request))
+      return json({
+        figures: await findFigures(resolved.ws, auditOpts, cacheTag, auditCache),
+      })
+    }),
   })
 
-  // 5. Full interactive audit for one workspace SVG
+  // 5. Full interactive audit for one workspace SVG (honors preset minFontPt / minStrokePt / targetWidthMm, cached)
   register({
     path: '/api/scifig/audit',
     methods: ['GET'],
     requestBody: 'buffered',
     fetch: guard(async (request) => {
+      const resolved = requireWorkspace(request)
+      if ('response' in resolved) return resolved.response
       const url = safeUrl(request)
       if (url === undefined) return json({ error: 'invalid request url' }, 400)
       const rel = url.searchParams.get('path') ?? ''
-      const absolute = await withinWorkspace(ctx.workspace(request), rel)
+      const absolute = await withinWorkspace(resolved.ws, rel)
       if (absolute === undefined) return json({ error: 'path escapes the workspace' }, 400)
+      const { auditOpts, cacheTag, targetWidthMm } = parseAuditQueryOptions(url)
+      let info
+      try {
+        info = await stat(absolute)
+      } catch (error) {
+        return json({ error: `cannot read SVG: ${error instanceof Error ? error.message : String(error)}` }, 404)
+      }
+      const cacheKey = `${absolute}|${info.mtimeMs}|${info.size}|${cacheTag}`
+      const cached = auditCache.get(cacheKey)
+      if (cached !== undefined) {
+        return json({
+          path: rel,
+          ...(targetWidthMm !== undefined ? { targetWidthMm } : {}),
+          ...cached,
+        })
+      }
       let raw: string
       try {
         raw = await readFile(absolute, 'utf8')
@@ -319,8 +447,13 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
         return json({ error: `cannot read SVG: ${error instanceof Error ? error.message : String(error)}` }, 404)
       }
       try {
-        const audit = auditSvg(raw)
-        return json({ path: rel, ...audit })
+        const audit = auditSvg(raw, auditOpts)
+        setBoundedCache(auditCache, cacheKey, audit)
+        return json({
+          path: rel,
+          ...(targetWidthMm !== undefined ? { targetWidthMm } : {}),
+          ...audit,
+        })
       } catch (error) {
         return json({ error: `invalid SVG: ${error instanceof Error ? error.message : String(error)}` }, 400)
       }
@@ -333,10 +466,12 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
     methods: ['GET'],
     requestBody: 'buffered',
     fetch: guard(async (request) => {
+      const resolved = requireWorkspace(request)
+      if ('response' in resolved) return resolved.response
       const url = safeUrl(request)
       if (url === undefined) return json({ error: 'invalid request url' }, 400)
       const rel = url.searchParams.get('path') ?? ''
-      const absolute = await withinWorkspace(ctx.workspace(request), rel)
+      const absolute = await withinWorkspace(resolved.ws, rel)
       if (absolute === undefined) return json({ error: 'path escapes the workspace' }, 400)
       if (extname(absolute).toLowerCase() !== '.svg') {
         return json({ error: 'only .svg files may be previewed through figure-raw' }, 400)
@@ -364,6 +499,8 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
     methods: ['POST'],
     requestBody: 'buffered',
     fetch: guard(async (request) => {
+      const resolved = requireWorkspace(request)
+      if ('response' in resolved) return resolved.response
       const parsed = await readJsonBody(request)
       if ('error' in parsed) return json({ error: parsed.error }, 400)
       const body = parsed.body
@@ -376,7 +513,7 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
         return json({ error: 'output must be a workspace .svg path' }, 400)
       }
 
-      const ws = ctx.workspace(request)
+      const ws = resolved.ws
       const resolvedPanels: Array<{ canonical: string; rel: string }> = []
       for (const rel of panelPaths) {
         const canonical = await withinWorkspace(ws, rel)
@@ -414,6 +551,9 @@ export function registerHttp(ctx: HttpContext, connection: ConnectionLike | unde
           return json({ error: error instanceof Error ? error.message : String(error) }, 400)
         }
         await writeTextAtomic(outputCanonical, composed.svg)
+        for (const key of auditCache.keys()) {
+          if (key.startsWith(`${outputCanonical}|`)) auditCache.delete(key)
+        }
         const audit = auditSvg(composed.svg)
         return json({
           output: outputRel,

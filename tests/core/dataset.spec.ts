@@ -98,6 +98,13 @@ describe('profileDatasetContent', () => {
     expect(profile.candidateY).toContain('viability_pct')
     expect(profile.candidateGroups).not.toContain('replicate')
     expect(profile.recommendedCharts.length).toBeGreaterThan(0)
+    // Exact full-dataset group means across all 27 rows (not truncated to previewRows!)
+    expect(profile.groupSummary?.groupColumn).toBe('group')
+    expect(profile.groupSummary?.valueColumn).toBe('expression_fold')
+    expect(profile.groupSummary?.entries.map(e => e.group)).toEqual(['Control', 'DrugA', 'DrugB'])
+    const drugB = profile.groupSummary?.entries.find(e => e.group === 'DrugB')!
+    expect(drugB.count).toBe(9)
+    expect(drugB.mean).toBeGreaterThan(3)
   })
 
   it('deduplicates duplicate header names deterministically', () => {

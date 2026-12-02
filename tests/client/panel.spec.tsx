@@ -47,7 +47,7 @@ const ENV_BODY = {
   workspace: '/tmp/scifig-demo',
   rows: [
     { id: 'python', label: 'Python 3', category: 'runtime', enables: '运行可复现绘图脚本', state: 'ready', detail: 'Python 3.14.7' },
-    { id: 'matplotlib', label: 'matplotlib', category: 'python_pkg', enables: '生成矢量 SVG/PDF 图表', state: 'missing', hint: 'python3 -m pip install matplotlib numpy scipy' },
+    { id: 'matplotlib', label: 'matplotlib', category: 'python_pkg', enables: '生成矢量 SVG/PDF 图表', state: 'missing', hint: 'python3 -m venv .venv && .venv/bin/pip install matplotlib numpy scipy', copyCommand: 'python3 -m venv .venv && .venv/bin/pip install matplotlib numpy scipy' },
   ],
 }
 
@@ -61,6 +61,15 @@ const DATASET_BODY = {
   candidateX: ['time_h'],
   candidateY: ['expression_fold'],
   recommendedCharts: ['line plot with shaded SD ribbon'],
+  groupSummary: {
+    groupColumn: 'group',
+    valueColumn: 'expression_fold',
+    entries: [
+      { group: 'Control', count: 9, mean: 1.04, sd: 0.05 },
+      { group: 'DrugA', count: 9, mean: 2.15, sd: 0.92 },
+      { group: 'DrugB', count: 9, mean: 3.74, sd: 1.81 },
+    ],
+  },
   columns: [
     { name: 'group', type: 'categorical', nonNullCount: 27, missingCount: 0, uniqueCount: 3, levels: [{ value: 'Control', count: 9 }] },
     { name: 'expression_fold', type: 'numeric', nonNullCount: 27, missingCount: 0, uniqueCount: 25, numeric: { min: 0.97, max: 5.61, mean: 2.31, median: 1.11, sd: 1.54 } },
@@ -122,6 +131,7 @@ const SKILLS_BODY = {
 
 function mockFetch(overrides: Record<string, unknown> = {}): ReturnType<typeof vi.fn> {
   const table: Record<string, unknown> = {
+    '/api/scifig/workspaces': { workspaces: [{ id: 'ws-1', path: '/tmp/scifig-demo', name: 'scifig-demo' }] },
     '/api/scifig/env': ENV_BODY,
     '/api/scifig/datasets': { datasets: [{ path: 'gene_expression.csv', format: 'csv', sizeBytes: 800, updatedAt: '2026-12-01' }] },
     '/api/scifig/dataset': DATASET_BODY,
@@ -167,48 +177,63 @@ afterEach(() => {
 })
 
 describe('SciFig 4-tab panel UI', () => {
-  it('renders header, 4 tabs, toolchain hero bar, and 1-click copy all missing commands', async () => {
+  it('renders ARIA tablist, toolchain hero bar, cached env probe, and OS-executable copy command', async () => {
+    const fetchMock = mockFetch()
     const Panel = loadPanel()
     render(React.createElement(Panel))
 
     expect(screen.getByText('SciFig 科研绘图')).toBeTruthy()
+    expect(screen.getByRole('tablist')).toBeTruthy()
     for (const label of ['环境', '数据', '图件质检', '技能']) {
-      expect(screen.getByRole('button', { name: label })).toBeTruthy()
+      expect(screen.getByRole('tab', { name: label })).toBeTruthy()
     }
     await waitFor(() => expect(screen.getByText('4/7')).toBeTruthy())
     expect(screen.getByText('Python 3.14.7')).toBeTruthy()
-    expect(screen.getByText('python3 -m pip install matplotlib numpy scipy')).toBeTruthy()
+    expect(screen.getByText('python3 -m venv .venv && .venv/bin/pip install matplotlib numpy scipy')).toBeTruthy()
     expect(screen.getByLabelText('工具链分段就绪进度条')).toBeTruthy()
     expect(screen.getByRole('button', { name: '复制全部缺失安装命令' })).toBeTruthy()
+
+    // Single workspace should hide workspace picker
+    expect(screen.queryByLabelText('切换工作区')).toBeNull()
+
+    // Switching away and back to 环境 reuses cached env probe without extra /api/scifig/env call
+    const envCallsBefore = fetchMock.mock.calls.filter(c => String(c[0]).startsWith('/api/scifig/env')).length
+    fireEvent.click(screen.getByRole('tab', { name: '技能' }))
+    fireEvent.click(screen.getByRole('tab', { name: '环境' }))
+    expect(fetchMock.mock.calls.filter(c => String(c[0]).startsWith('/api/scifig/env')).length).toBe(envCallsBefore)
   })
 
-  it('switches to the data tab and runs real-time colorblindness simulation on palette strips & bars', async () => {
+  it('switches to the data tab and renders backend full-dataset means + orig->sim CVD transformation', async () => {
     const Panel = loadPanel()
     render(React.createElement(Panel))
-    fireEvent.click(screen.getByRole('button', { name: '数据' }))
+    fireEvent.click(screen.getByRole('tab', { name: '数据' }))
 
     await waitFor(() => expect(screen.getByText('27')).toBeTruthy())
     expect(screen.getByText(/min 0\.97/)).toBeTruthy()
     expect(screen.getByText('5.42')).toBeTruthy()
+    // Full-dataset mean shown on bars
+    expect(screen.getByText(/3\.74 ± 1\.81/)).toBeTruthy()
 
     const barsBefore = screen.getAllByTestId('scifig-cvd-bar')
-    expect(barsBefore.length).toBeGreaterThanOrEqual(1)
+    expect(barsBefore.length).toBe(3)
     const normalHex = barsBefore[0]!.getAttribute('data-sim-hex')
 
     fireEvent.click(screen.getByRole('button', { name: '红绿色弱 Deuteranopia' }))
     const deutHex = screen.getAllByTestId('scifig-cvd-bar')[0]!.getAttribute('data-sim-hex')
     expect(deutHex).not.toBe(normalHex)
+    // Original hex shown alongside simulated hex (`#0072B2 → #3B67B1`)
+    expect(screen.getByText(/#0072B2 → #/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '灰度打印' }))
     const grayHex = screen.getAllByTestId('scifig-cvd-bar')[0]!.getAttribute('data-sim-hex')
     expect(grayHex).toMatch(/^#([0-9A-F]{2})\1\1$/)
   })
 
-  it('switches to figure audit tab, supports numbered pins, spotlight fix suggestions, zoom/backdrop, presets, and compose', async () => {
+  it('switches to figure audit tab, passes preset thresholds on re-audit, spotlights numbered pins, and composes', async () => {
     const fetchMock = mockFetch()
     const Panel = loadPanel()
     render(React.createElement(Panel))
-    fireEvent.click(screen.getByRole('button', { name: '图件质检' }))
+    fireEvent.click(screen.getByRole('tab', { name: '图件质检' }))
 
     await waitFor(() => expect(screen.getByText('FAIL · 60/100')).toBeTruthy())
     const overlay = screen.getByTestId('scifig-audit-overlay')
@@ -216,28 +241,28 @@ describe('SciFig 4-tab panel UI', () => {
     expect(overlay.querySelector('[data-finding-pin="1"]')).toBeTruthy()
     expect(overlay.querySelector('[data-finding-pin="2"]')).toBeTruthy()
 
-    // Click finding to spotlight & reveal actionable fix suggestion
     fireEvent.click(screen.getByText(/DrugA \(p=0\.002\)/))
     expect(screen.getByText(/修复建议：/)).toBeTruthy()
 
-    // Test zoom, backdrop, and journal preset pills
     fireEvent.click(screen.getByRole('button', { name: '150%' }))
     fireEvent.click(screen.getByRole('button', { name: '网格' }))
     fireEvent.click(screen.getByRole('button', { name: '中文学报' }))
     expect(screen.getByText('当前对标：中文学报')).toBeTruthy()
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/api/scifig/audit') && String(call[0]).includes('minFontPt=6.5'))).toBe(true)
+    })
 
-    // Open multi-panel composer and click generate
     fireEvent.click(screen.getByRole('button', { name: '多面板拼图' }))
     fireEvent.click(screen.getByRole('button', { name: '生成拼图' }))
 
     await waitFor(() => expect(screen.getByText(/已生成 composed_figure\.svg/)).toBeTruthy())
-    expect(fetchMock.mock.calls.some(call => String(call[0]) === '/api/scifig/compose')).toBe(true)
+    expect(fetchMock.mock.calls.some(call => String(call[0]).startsWith('/api/scifig/compose'))).toBe(true)
   })
 
   it('switches to skills tab and renders bundled skills plus journal/palette reference', async () => {
     const Panel = loadPanel()
     render(React.createElement(Panel))
-    fireEvent.click(screen.getByRole('button', { name: '技能' }))
+    fireEvent.click(screen.getByRole('tab', { name: '技能' }))
 
     await waitFor(() => expect(screen.getByText('publication-figure')).toBeTruthy())
     expect(screen.getByText('statistical-comparison')).toBeTruthy()

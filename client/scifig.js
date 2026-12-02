@@ -9,10 +9,12 @@
  * to EduWork `--dsw-*` tokens in ECNU Liwa Crimson / DSH Blue across Light & Dark.
  *
  * Tabs:
- *   - 环境: toolchain readiness hero bar + 2-column responsive diagnostic grid + 1-click copy all missing installs
- *   - 数据: workspace CSV/TSV/JSON profiler + journal palette color-swatch strips + live CVD simulation switcher
- *   - 图件质检: journal preset bar, zoom/backdrop controls, numbered SVG callout pins with bidirectional spotlight,
- *               actionable fix suggestions, and one-click multi-panel SVG composition
+ *   - 环境: cached toolchain readiness hero bar + 2-col diagnostic grid + OS-executable copy commands
+ *   - 数据: workspace CSV/TSV/JSON profiler (exact full-dataset group means, right-aligned numeric columns)
+ *           + 6-swatch journal palette strips + live CVD simulation (`orig → sim`)
+ *   - 图件质检: journal preset bar driving live re-audit thresholds, zoom/backdrop controls,
+ *               padded-bleed numbered SVG callout pins outside text BBoxes with leader lines,
+ *               bidirectional spotlight, fix suggestions, and multi-panel SVG composition
  *   - 技能: bundled skills catalog + journal spec & colorblind palette reference
  */
 window.__ModuleLoader__.load({
@@ -26,10 +28,11 @@ window.__ModuleLoader__.load({
     const useEffect = react.useEffect
     const useCallback = react.useCallback
     const useMemo = react.useMemo
+    const useRef = react.useRef
 
     const PANEL_ID = 'scifig'
 
-    // ------------------------------------------------------------ HTTP helpers
+    // ------------------------------------------------------------ HTTP & formatting helpers
 
     async function request(path, init) {
       const response = await fetch(path, init)
@@ -51,6 +54,12 @@ window.__ModuleLoader__.load({
       body: JSON.stringify(payload),
     })
 
+    function withWorkspace(url, workspaceId) {
+      if (!url || !workspaceId) return url
+      const sep = url.includes('?') ? '&' : '?'
+      return `${url}${sep}workspace=${encodeURIComponent(workspaceId)}`
+    }
+
     async function copyText(text) {
       try {
         await navigator.clipboard.writeText(text)
@@ -58,6 +67,34 @@ window.__ModuleLoader__.load({
       } catch {
         return false
       }
+    }
+
+    function fmtNum(value, decimals = 2) {
+      if (value === null || value === undefined || value === '') return '—'
+      const n = Number(value)
+      if (!Number.isFinite(n)) return String(value)
+      if (Number.isInteger(n)) return String(n)
+      const abs = Math.abs(n)
+      if (abs > 0 && abs < 0.01) return n.toPrecision(3)
+      const fixed = n.toFixed(abs < 10 ? Math.min(3, decimals) : decimals)
+      return fixed.replace(/\.?0+$/, '')
+    }
+
+    function useFlashState(ms = 1600) {
+      const [flashKey, setFlashKey] = useState('')
+      const timerRef = useRef(null)
+      useEffect(() => () => {
+        if (timerRef.current !== null) clearTimeout(timerRef.current)
+      }, [])
+      const trigger = useCallback((key) => {
+        if (timerRef.current !== null) clearTimeout(timerRef.current)
+        setFlashKey(key)
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null
+          setFlashKey('')
+        }, ms)
+      }, [ms])
+      return [flashKey, trigger]
     }
 
     // ------------------------------------------------------------ Design Tokens & Scoped CSS
@@ -414,36 +451,72 @@ window.__ModuleLoader__.load({
       return '建议按期刊单栏目标尺寸重新导出矢量 SVG，并复查文本对齐与线宽。'
     }
 
-    // ------------------------------------------------------------ Tab 1: 环境
+    // ------------------------------------------------------------ Tab 1: 环境 (Cached in parent state)
 
     const ENV_ORDER = ['python', 'matplotlib', 'numpy', 'scipy', 'pymupdf', 'rsvg-convert', 'inkscape']
+
+    function executableCommandOf(row) {
+      return String(row.copyCommand || row.hint || '').trim()
+    }
+
+    function buildAllMissingCommands(rows) {
+      const missing = rows.filter((r) => r.state !== 'ready')
+      const commands = []
+      const missingPyPkgs = missing.filter((r) => r.category === 'python_pkg')
+      const nonPy = missing.filter((r) => r.category !== 'python_pkg')
+
+      for (const row of nonPy) {
+        if (row.id === 'python') {
+          const cmd = executableCommandOf(row)
+          if (cmd) commands.push(cmd)
+        }
+      }
+      if (missingPyPkgs.length >= 2) {
+        const pkgMap = { matplotlib: 'matplotlib', numpy: 'numpy', scipy: 'scipy', pymupdf: 'pymupdf' }
+        const names = Array.from(new Set(missingPyPkgs.map((r) => pkgMap[r.id] || r.id)))
+        const sample = executableCommandOf(missingPyPkgs[0])
+        const isWin = sample.includes('\\Scripts\\pip')
+        commands.push(isWin
+          ? `python -m venv .venv && .venv\\Scripts\\pip install ${names.join(' ')}`
+          : `python3 -m venv .venv && .venv/bin/pip install ${names.join(' ')}`)
+      } else if (missingPyPkgs.length === 1) {
+        const cmd = executableCommandOf(missingPyPkgs[0])
+        if (cmd) commands.push(cmd)
+      }
+      for (const row of nonPy) {
+        if (row.id !== 'python') {
+          const cmd = executableCommandOf(row)
+          if (cmd) commands.push(cmd)
+        }
+      }
+      return Array.from(new Set(commands))
+    }
 
     function formatEnvReport(data) {
       const lines = [
         '# SciFig 环境报告',
         '',
-        `工作区：${data.workspace || '(未知)'}`,
+        `工作区：${data.workspace || '(未选择)'}`,
         `就绪：${data.ready}/${data.total}`,
         '',
       ]
       for (const row of data.rows || []) {
         const tag = row.state === 'ready' ? '[OK]' : '[MISSING]'
         lines.push(`- ${tag} ${row.label}${row.detail ? ` — ${row.detail}` : ''}`)
-        if (row.state !== 'ready' && row.hint) lines.push(`  - 安装：${row.hint}`)
+        const cmd = executableCommandOf(row)
+        if (row.state !== 'ready' && cmd) lines.push(`  - 安装：${cmd}`)
       }
       return lines.join('\n')
     }
 
-    function EnvTab() {
-      const { status, data, error, reload } = useEndpoint('/api/scifig/env')
-      const [copied, setCopied] = useState('')
-      const flash = useCallback((id) => {
-        setCopied(id)
-        setTimeout(() => setCopied(''), 1600)
-      }, [])
+    function EnvTab(props) {
+      const { envState, onReload } = props
+      const { status, data, error } = envState
+      const [copied, flash] = useFlashState(1600)
 
       if (status === 'loading' && data === undefined) return h(Loading, { label: '正在并发探测本机绘图与矢量工具链…' })
-      if (status === 'failed') return h(Failure, { message: error, onRetry: reload })
+      if (status === 'failed') return h(Failure, { message: error, onRetry: onReload })
+      if (!data) return h(Loading, { label: '正在并发探测本机绘图与矢量工具链…' })
 
       const rows = (data.rows || []).slice().sort((a, b) => {
         const ai = ENV_ORDER.indexOf(a.id)
@@ -452,13 +525,11 @@ window.__ModuleLoader__.load({
       })
       const ready = data.ready ?? rows.filter((r) => r.state === 'ready').length
       const total = data.total ?? rows.length
-      const missingRows = rows.filter((r) => r.state !== 'ready' && r.hint)
-      const uniqueMissingCmds = Array.from(new Set(missingRows.map((r) => String(r.hint).trim()).filter(Boolean)))
-      const allMissingCmdText = uniqueMissingCmds.join('\n')
+      const allMissingCmds = buildAllMissingCommands(rows)
+      const allMissingCmdText = allMissingCmds.join('\n')
       const readinessPct = total > 0 ? Math.round((ready / total) * 100) : 0
 
       return h('div', null,
-        // Top Toolchain Readiness Hero Bar
         h('div', {
           style: {
             ...S.card,
@@ -475,7 +546,7 @@ window.__ModuleLoader__.load({
               h('span', { style: S.pill(data.plottingReady ? 'pass' : 'warn') }, data.plottingReady ? 'Python 绘图栈就绪' : 'Python 绘图栈缺依赖'),
             ),
             h('div', { style: { marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-              uniqueMissingCmds.length > 0
+              allMissingCmds.length > 0
                 ? h('button', {
                     className: 'scifig-btn-primary',
                     onClick: async () => {
@@ -483,9 +554,9 @@ window.__ModuleLoader__.load({
                       flash(ok ? 'all-missing' : 'fail')
                     },
                     style: S.btnPrimary,
-                  }, copied === 'all-missing' ? `✓ 已复制 ${uniqueMissingCmds.length} 条安装命令` : '复制全部缺失安装命令')
+                  }, copied === 'all-missing' ? `✓ 已复制 ${allMissingCmds.length} 条安装命令` : '复制全部缺失安装命令')
                 : h('span', { style: S.pill('pass') }, '✓ 工具链全部就绪'),
-              h('button', { className: 'scifig-btn', onClick: reload, style: S.btn }, '重新探测'),
+              h('button', { className: 'scifig-btn', onClick: onReload, style: S.btn }, '重新探测'),
               h('button', {
                 className: 'scifig-btn',
                 onClick: async () => {
@@ -497,7 +568,6 @@ window.__ModuleLoader__.load({
             ),
           ),
 
-          // Segmented progress bar (one segment per tool)
           h('div', {
             'aria-label': '工具链分段就绪进度条',
             style: { display: 'flex', gap: 4, height: 8, marginBottom: 10 },
@@ -514,15 +584,15 @@ window.__ModuleLoader__.load({
           }))),
 
           h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' } },
-            h('span', { style: S.hint }, `当前工作区：${data.workspace || '(未知)'}`),
-            h('span', { className: 'scifig-tabular', style: S.hint }, `就绪 ${ready} · 缺失 ${Math.max(0, total - ready)} · 探测零侵入，不自动安装系统包`),
+            h('span', { style: S.hint }, `当前工作区：${data.workspace || '(未选择)'}`),
+            h('span', { className: 'scifig-tabular', style: S.hint }, `就绪 ${ready} · 缺失 ${Math.max(0, total - ready)} · 探测结果跨页签缓存，复制命令可直接执行`),
           ),
         ),
 
-        // 2-column responsive diagnostic card grid
         h('div', { className: 'scifig-env-grid' },
           ...rows.map((row) => {
             const isReady = row.state === 'ready'
+            const cmd = executableCommandOf(row)
             return h('div', {
               key: row.id,
               style: {
@@ -540,7 +610,7 @@ window.__ModuleLoader__.load({
                 h('span', { style: { ...S.pill(isReady ? 'pass' : 'warn'), marginLeft: 'auto' } }, isReady ? '可用' : '缺失'),
               ),
               h('div', { style: S.hint }, row.enables),
-              row.hint
+              !isReady && cmd
                 ? h('div', {
                     style: {
                       marginTop: 'auto', padding: '6px 8px', borderRadius: 7,
@@ -549,10 +619,10 @@ window.__ModuleLoader__.load({
                       display: 'flex', gap: 8, alignItems: 'center',
                     },
                   },
-                    h('code', { style: { ...S.code, color: 'var(--dsw-alias-state-warn-primary, #d97706)', flex: 1, wordBreak: 'break-all' } }, row.hint),
+                    h('code', { style: { ...S.code, color: 'var(--dsw-alias-state-warn-primary, #d97706)', flex: 1, wordBreak: 'break-all' } }, cmd),
                     h('button', {
                       className: 'scifig-btn',
-                      onClick: async () => { await copyText(row.hint); flash(row.id) },
+                      onClick: async () => { await copyText(cmd); flash(row.id) },
                       style: { ...S.btn, padding: '2px 8px', fontSize: 11, flexShrink: 0 },
                     }, copied === row.id ? '已复制' : '复制'),
                   )
@@ -563,64 +633,41 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // ------------------------------------------------------------ Tab 2: 数据 + Palette Strips + CVD Simulation
+    // ------------------------------------------------------------ Tab 2: 数据 + Full-Dataset Group Means + CVD Simulation
 
     function PaletteCvdLab(props) {
       const profile = props.profile
       const [cvdMode, setCvdMode] = useState('normal')
       const [selectedPaletteId, setSelectedPaletteId] = useState('okabe-ito')
-      const [copiedHex, setCopiedHex] = useState('')
+      const [copiedHex, flashHex] = useFlashState(1200)
 
       const activePalette = BUILTIN_PALETTE_STRIPS.find((p) => p.id === selectedPaletteId) || BUILTIN_PALETTE_STRIPS[0]
 
-      // Derive live preview bars from real loaded dataset (group means when previewRows has numeric column, else counts/synthetic)
+      // Strictly use backend exact full-dataset `profile.groupSummary` when available; never fall back to `lv.count` on truncated previewRows!
       const previewSeries = useMemo(() => {
-        if (profile && Array.isArray(profile.columns)) {
-          const catCol = profile.columns.find((c) => c.type === 'categorical' && Array.isArray(c.levels) && c.levels.length >= 2)
-          const numCol = profile.columns.find((c) => c.type === 'numeric' && (profile.candidateY || []).includes(c.name))
-            || profile.columns.find((c) => c.type === 'numeric')
-          if (catCol) {
-            const levels = catCol.levels.slice(0, 6)
-            const rows = Array.isArray(profile.previewRows) ? profile.previewRows : []
-            const groupValues = levels.map((lv, idx) => {
-              if (numCol && rows.length > 0) {
-                const nums = rows
-                  .filter((r) => String(r[catCol.name] ?? '') === String(lv.value))
-                  .map((r) => Number(r[numCol.name]))
-                  .filter((n) => Number.isFinite(n))
-                if (nums.length > 0) {
-                  const avg = nums.reduce((a, b) => a + b, 0) / nums.length
-                  return { label: String(lv.value).slice(0, 10), value: Number(avg.toFixed(2)), hex: activePalette.colors[idx % activePalette.colors.length].hex }
-                }
-              }
-              // Fall back to count (with mild deterministic spread if all group counts are identical)
-              const base = Number(lv.count) || 1
-              return { label: String(lv.value).slice(0, 10), value: base, hex: activePalette.colors[idx % activePalette.colors.length].hex }
-            })
-            const vals = groupValues.map((g) => g.value)
-            const allSame = vals.length >= 2 && vals.every((v) => v === vals[0])
-            const maxVal = Math.max(0.001, ...vals)
-            const spread = [0.38, 0.68, 0.94, 0.56, 0.82, 0.48]
-            return {
-              caption: numCol && !allSame
-                ? `按「${catCol.name}」×「${numCol.name}」预览均值实时着色`
-                : `按当前数据列「${catCol.name}」分组实时着色预览`,
-              bars: groupValues.map((g, idx) => ({
-                ...g,
-                ratio: allSame ? spread[idx % spread.length] : Math.max(0.22, g.value / maxVal),
-              })),
-            }
+        const gs = profile && profile.groupSummary
+        if (gs && Array.isArray(gs.entries) && gs.entries.length >= 2) {
+          const entries = gs.entries.slice(0, 8)
+          const maxVal = Math.max(0.0001, ...entries.map((e) => Math.abs(Number(e.mean)) || 0))
+          return {
+            caption: `全量数据分组均值（${gs.groupColumn} × ${gs.valueColumn}，n=${profile.rowCount}）`,
+            bars: entries.map((e, idx) => ({
+              label: String(e.group).slice(0, 12),
+              meanText: `${fmtNum(e.mean, 2)}${Number.isFinite(e.sd) && e.sd > 0 ? ` ± ${fmtNum(e.sd, 2)}` : ''}`,
+              ratio: Math.max(0.14, Math.min(1, Math.abs(Number(e.mean)) / maxVal)),
+              hex: activePalette.colors[idx % activePalette.colors.length].hex,
+            })),
           }
         }
         const defaults = [
-          { label: 'Control', value: 1.02, ratio: 0.28 },
-          { label: 'Low Dose', value: 2.38, ratio: 0.54 },
-          { label: 'Mid Dose', value: 3.84, ratio: 0.78 },
-          { label: 'High Dose', value: 4.92, ratio: 0.96 },
-          { label: 'Recovery', value: 2.95, ratio: 0.64 },
+          { label: 'Control', meanText: '1.04 ± 0.05', ratio: 0.28 },
+          { label: 'Low Dose', meanText: '2.38 ± 0.14', ratio: 0.54 },
+          { label: 'Mid Dose', meanText: '3.84 ± 0.21', ratio: 0.78 },
+          { label: 'High Dose', meanText: '4.92 ± 0.26', ratio: 0.96 },
+          { label: 'Recovery', meanText: '2.95 ± 0.19', ratio: 0.64 },
         ]
         return {
-          caption: '实验分组条形图实时色觉模拟预览',
+          caption: '实验分组均值条形图实时色觉模拟示例',
           bars: defaults.map((d, idx) => ({
             ...d,
             hex: activePalette.colors[idx % activePalette.colors.length].hex,
@@ -629,6 +676,7 @@ window.__ModuleLoader__.load({
       }, [profile, activePalette])
 
       const currentModeMeta = CVD_MODES.find((m) => m.id === cvdMode) || CVD_MODES[0]
+      const isSimulated = cvdMode !== 'normal'
 
       return h('div', {
         'data-testid': 'scifig-cvd-lab',
@@ -652,8 +700,8 @@ window.__ModuleLoader__.load({
           }, m.label))),
         ),
 
-        // 4 journal palette swatch strips
-        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 10, marginBottom: 14 } },
+        // 4 journal palette swatch strips showing ALL 6 hex codes (+ orig -> sim when simulating)
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(245px, 1fr))', gap: 10, marginBottom: 14 } },
           ...BUILTIN_PALETTE_STRIPS.map((pal) => {
             const isSel = pal.id === selectedPaletteId
             return h('div', {
@@ -673,47 +721,71 @@ window.__ModuleLoader__.load({
                 h('span', { style: { fontWeight: 600, fontSize: 12.5 } }, pal.name),
                 h('span', { style: { ...S.hint, fontSize: 11 } }, pal.tag),
               ),
-              // Continuous swatch strip
               h('div', {
                 style: {
                   display: 'flex', height: 22, borderRadius: 6, overflow: 'hidden',
-                  border: '1px solid var(--dsw-alias-border-l1, rgba(0,0,0,.12))', marginBottom: 6,
+                  border: '1px solid var(--dsw-alias-border-l1, rgba(0,0,0,.12))', marginBottom: 7,
                 },
               }, ...pal.colors.map((c) => {
                 const sim = simulateHexColor(c.hex, cvdMode)
                 return h('div', {
                   key: c.name,
-                  title: `${c.name}: 原色 ${c.hex} -> ${sim}（点击复制）`,
+                  title: `${c.name}: 原色 ${c.hex}${isSimulated ? ` → 模拟 ${sim}` : ''}（点击复制原色）`,
                   'data-sim-color': sim,
                   onClick: async (e) => {
                     e.stopPropagation()
                     setSelectedPaletteId(pal.id)
                     await copyText(c.hex)
-                    setCopiedHex(c.hex)
-                    setTimeout(() => setCopiedHex(''), 1200)
+                    flashHex(`${pal.id}:${c.hex}`)
                   },
-                  style: { flex: 1, background: sim, transition: 'background-color 180ms ease' },
-                })
+                  style: {
+                    flex: 1, background: sim, position: 'relative',
+                    transition: 'background-color 180ms ease',
+                  },
+                }, isSimulated
+                  ? h('span', {
+                      'aria-hidden': 'true',
+                      style: {
+                        position: 'absolute', bottom: 2, left: 2, width: 6, height: 6, borderRadius: 99,
+                        background: c.hex, border: '1px solid rgba(255,255,255,.75)',
+                      },
+                    })
+                  : null)
               })),
-              h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap' } },
-                ...pal.colors.slice(0, 4).map((c) => h('code', { key: c.name, style: { ...S.code, fontSize: 10.5 } },
-                  copiedHex === c.hex ? '已复制' : simulateHexColor(c.hex, cvdMode)))),
+              h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '3px 6px' } },
+                ...pal.colors.map((c) => {
+                  const sim = simulateHexColor(c.hex, cvdMode)
+                  const isCopied = copiedHex === `${pal.id}:${c.hex}`
+                  return h('code', {
+                    key: c.name,
+                    title: `${c.hex}${isSimulated ? ` → ${sim}` : ''}`,
+                    style: { ...S.code, fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+                  }, isCopied ? '已复制' : c.hex)
+                })),
             )
           }),
         ),
 
-        // Live preview mini-bars transformed in real time
+        // Live preview mini-bars with exact numeric means and `orig -> sim` hex comparison
         h('div', { style: { ...S.well, marginBottom: 0, padding: '11px 13px' } },
-          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8, flexWrap: 'wrap' } },
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 9, flexWrap: 'wrap' } },
             h('span', { style: { fontWeight: 600, fontSize: 12 } }, `${activePalette.name} · ${previewSeries.caption}`),
-            h('span', { style: S.hint }, cvdMode === 'normal' ? '当前：正常三色视觉' : `模拟视角：${currentModeMeta.label}`),
+            h('span', { style: S.hint }, isSimulated ? `模拟视角：${currentModeMeta.label}（原色 → 模拟色）` : '当前：正常三色视觉'),
           ),
           h('div', { style: { display: 'flex', flexDirection: 'column', gap: 7 } },
             ...previewSeries.bars.map((bar, idx) => {
               const simHex = simulateHexColor(bar.hex, cvdMode)
-              return h('div', { key: `${bar.label}-${idx}`, style: { display: 'grid', gridTemplateColumns: '86px 1fr 56px', alignItems: 'center', gap: 10 } },
+              return h('div', {
+                key: `${bar.label}-${idx}`,
+                style: {
+                  display: 'grid',
+                  gridTemplateColumns: isSimulated ? '84px 1fr 84px 146px' : '84px 1fr 84px 66px',
+                  alignItems: 'center',
+                  gap: 10,
+                },
+              },
                 h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary, inherit)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, bar.label),
-                h('div', { style: { height: 14, borderRadius: 5, background: 'var(--dsw-alias-bg-layer-1, rgba(128,128,128,.12))', overflow: 'hidden', border: '1px solid var(--dsw-alias-border-l1, transparent)' } },
+                h('div', { style: { height: 15, borderRadius: 5, background: 'var(--dsw-alias-bg-layer-1, rgba(128,128,128,.12))', overflow: 'hidden', border: '1px solid var(--dsw-alias-border-l1, transparent)' } },
                   h('div', {
                     'data-testid': 'scifig-cvd-bar',
                     'data-sim-hex': simHex,
@@ -725,7 +797,13 @@ window.__ModuleLoader__.load({
                       transition: 'background-color 180ms ease, width 200ms ease',
                     },
                   })),
-                h('code', { className: 'scifig-tabular', style: { ...S.code, fontSize: 11, textAlign: 'right' } }, simHex),
+                h('span', { className: 'scifig-tabular', style: { ...S.code, fontSize: 11, textAlign: 'right', color: 'var(--dsw-alias-label-primary, inherit)', fontWeight: 600 } }, bar.meanText),
+                h('span', { className: 'scifig-tabular', style: { ...S.code, fontSize: 10.5, display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4, whiteSpace: 'nowrap' } },
+                  isSimulated
+                    ? h('span', { style: { width: 8, height: 8, borderRadius: 2, background: bar.hex, border: '1px solid rgba(128,128,128,.4)', display: 'inline-block', flexShrink: 0 } })
+                    : null,
+                  isSimulated ? `${bar.hex} → ${simHex}` : bar.hex,
+                ),
               )
             }),
           ),
@@ -733,8 +811,9 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function DataTab() {
-      const list = useEndpoint('/api/scifig/datasets')
+    function DataTab(props) {
+      const workspaceId = props.workspaceId
+      const list = useEndpoint(withWorkspace('/api/scifig/datasets', workspaceId))
       const [selectedPath, setSelectedPath] = useState('')
       const datasets = (list.data && list.data.datasets) || []
 
@@ -744,7 +823,9 @@ window.__ModuleLoader__.load({
         }
       }, [datasets, selectedPath])
 
-      const detailUrl = selectedPath ? `/api/scifig/dataset?path=${encodeURIComponent(selectedPath)}` : null
+      const detailUrl = selectedPath
+        ? withWorkspace(`/api/scifig/dataset?path=${encodeURIComponent(selectedPath)}`, workspaceId)
+        : null
       const detail = useEndpoint(detailUrl)
 
       if (list.status === 'loading' && list.data === undefined) return h(Loading, { label: '扫描工作区数据表…' })
@@ -761,6 +842,7 @@ window.__ModuleLoader__.load({
       }
 
       const profile = detail.data
+      const colTypes = new Map(((profile && profile.columns) || []).map((c) => [c.name, c.type]))
       const headers = profile ? (profile.columns || []).map((c) => c.name) : []
 
       return h('div', null,
@@ -804,8 +886,8 @@ window.__ModuleLoader__.load({
                     col.missingCount > 0 ? h('span', { style: { ...S.pill('warn'), marginLeft: 'auto' } }, `缺 ${col.missingCount}`) : null,
                   ),
                   col.numeric
-                    ? h('div', { style: S.code },
-                        `min ${col.numeric.min} | med ${col.numeric.median} | mean ${col.numeric.mean} (±${col.numeric.sd}) | max ${col.numeric.max}`)
+                    ? h('div', { className: 'scifig-tabular', style: S.code },
+                        `min ${fmtNum(col.numeric.min)} | med ${fmtNum(col.numeric.median)} | mean ${fmtNum(col.numeric.mean)} (±${fmtNum(col.numeric.sd)}) | max ${fmtNum(col.numeric.max)}`)
                     : col.levels && col.levels.length > 0
                       ? h('div', { style: S.hint },
                           col.levels.slice(0, 6).map((lv) => `${lv.value} (${lv.count})`).join(' · '))
@@ -818,27 +900,36 @@ window.__ModuleLoader__.load({
                     h('div', { style: { overflowX: 'auto' } },
                       h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12 } },
                         h('thead', null,
-                          h('tr', null, ...headers.map((colName) => h('th', {
-                            key: colName,
-                            style: {
-                              textAlign: 'left', padding: '5px 8px', fontWeight: 600,
-                              borderBottom: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.25))',
-                              whiteSpace: 'nowrap',
-                            },
-                          }, colName)))),
+                          h('tr', null, ...headers.map((colName) => {
+                            const t = colTypes.get(colName)
+                            const isNum = t === 'numeric' || t === 'integer'
+                            return h('th', {
+                              key: colName,
+                              style: {
+                                textAlign: isNum ? 'right' : 'left', padding: '5px 8px', fontWeight: 600,
+                                borderBottom: '1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.25))',
+                                whiteSpace: 'nowrap',
+                              },
+                            }, colName)
+                          }))),
                         h('tbody', null,
                           ...profile.previewRows.map((row, rIdx) => h('tr', { key: rIdx },
-                            ...headers.map((colName) => h('td', {
-                              key: colName,
-                              className: 'scifig-tabular',
-                              style: {
-                                padding: '4px 8px',
-                                borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.12))',
-                                whiteSpace: 'nowrap',
-                                fontFamily: FONT_MONO,
-                                fontSize: 11.5,
-                              },
-                            }, row[colName] || '—'))))),
+                            ...headers.map((colName) => {
+                              const t = colTypes.get(colName)
+                              const isNum = t === 'numeric' || t === 'integer'
+                              return h('td', {
+                                key: colName,
+                                className: 'scifig-tabular',
+                                style: {
+                                  padding: '4px 8px',
+                                  textAlign: isNum ? 'right' : 'left',
+                                  borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.12))',
+                                  whiteSpace: 'nowrap',
+                                  fontFamily: FONT_MONO,
+                                  fontSize: 11.5,
+                                },
+                              }, row[colName] || '—')
+                            })))),
                       ),
                     ),
                   )
@@ -858,47 +949,73 @@ window.__ModuleLoader__.load({
       return '#2563eb'
     }
 
-    function computeCalloutPins(findings, vb) {
-      const r = Math.max(5.5, Math.min(8.5, vb.width * 0.024))
+    function computeCalloutPins(findings, vb, padX, padY) {
+      const r = Math.max(5.5, Math.min(8.2, vb.width * 0.023))
+      const minX = vb.x - padX + r + 2
+      const maxX = vb.x + vb.width + padX - r - 2
+      const minY = vb.y - padY + r + 2
+      const maxY = vb.y + vb.height + padY - r - 2
       const placed = []
+
       return findings.map((f, index) => {
         const box = f.bbox
-        if (!box) return { finding: f, index: index + 1, pin: null, radius: r }
-        // Place pin cleanly away from left y-axis ticks (put on right side when near left edge)
-        const nearLeftAxis = box.x < vb.x + vb.width * 0.25
-        const rawX = nearLeftAxis ? box.x + box.width + r * 1.15 : box.x - r * 0.45
-        const rawY = nearLeftAxis ? box.y + box.height * 0.45 : box.y - r * 0.65
-        let cx = Math.max(vb.x + r + 3, Math.min(vb.x + vb.width - r - 3, rawX))
-        let cy = Math.max(vb.y + r + 3, Math.min(vb.y + vb.height - r - 3, rawY))
-        // If another pin is too close, step around without colliding
+        if (!box) return { finding: f, index: index + 1, pin: null, anchor: null, radius: r }
+        const gap = r * 1.45
+        // Offset strictly outside text BBox: pick open direction away from axes/edges
+        let rawX
+        let rawY
+        let anchorX
+        let anchorY
+        if (f.rule === 'text-overflow' || box.x + box.width > vb.x + vb.width * 0.85) {
+          rawX = box.x - gap
+          rawY = box.y - gap * 0.9
+          anchorX = box.x
+          anchorY = box.y + box.height * 0.25
+        } else if (box.x < vb.x + vb.width * 0.28) {
+          rawX = box.x + box.width + gap
+          rawY = box.y + box.height * 0.5
+          anchorX = box.x + box.width
+          anchorY = box.y + box.height * 0.5
+        } else {
+          rawX = box.x - gap
+          rawY = box.y - gap
+          anchorX = box.x + Math.min(8, box.width * 0.2)
+          anchorY = box.y
+        }
+        let cx = Math.max(minX, Math.min(maxX, rawX))
+        let cy = Math.max(minY, Math.min(maxY, rawY))
         for (let attempt = 0; attempt < 6; attempt += 1) {
-          const hit = placed.some((p) => Math.hypot(p.cx - cx, p.cy - cy) < r * 2.35)
+          const hit = placed.some((p) => Math.hypot(p.cx - cx, p.cy - cy) < r * 2.4)
           if (!hit) break
-          cx = Math.max(vb.x + r + 3, Math.min(vb.x + vb.width - r - 3, cx + (attempt % 2 === 0 ? r * 2.5 : -r * 2.5)))
-          cy = Math.max(vb.y + r + 3, Math.min(vb.y + vb.height - r - 3, cy + (attempt >= 2 ? r * 2.2 : 0)))
+          cx = Math.max(minX, Math.min(maxX, cx + (attempt % 2 === 0 ? r * 2.6 : -r * 2.6)))
+          cy = Math.max(minY, Math.min(maxY, cy + (attempt >= 2 ? r * 2.4 : -r * 1.6)))
         }
         placed.push({ cx, cy })
-        return { finding: f, index: index + 1, pin: { cx, cy }, radius: r }
+        return { finding: f, index: index + 1, pin: { cx, cy }, anchor: { x: anchorX, y: anchorY }, radius: r }
       })
     }
 
     function FigureAuditPreview(props) {
-      const { audit, path, version, showOverlays, spotlightId, onHoverFinding, onToggleFinding, zoomMode, backdropMode } = props
+      const { audit, path, workspaceId, version, showOverlays, spotlightId, onHoverFinding, onToggleFinding, zoomMode, backdropMode } = props
       const vb = audit.viewBox || { x: 0, y: 0, width: 300, height: 200 }
-      const aspect = vb.width > 0 ? (vb.height / vb.width) * 100 : 66
+      const padX = Math.max(16, Math.round(vb.width * 0.06))
+      const padY = Math.max(12, Math.round(vb.height * 0.06))
+      const totalW = vb.width + padX * 2
+      const totalH = vb.height + padY * 2
+      const aspect = totalW > 0 ? (totalH / totalW) * 100 : 66
       const findings = audit.findings || []
-      const src = `/api/scifig/figure-raw?path=${encodeURIComponent(path)}&v=${version}`
-      const pins = useMemo(() => computeCalloutPins(findings, vb), [findings, vb])
+      const src = withWorkspace(`/api/scifig/figure-raw?path=${encodeURIComponent(path)}&v=${version}`, workspaceId)
+      const pins = useMemo(() => computeCalloutPins(findings, vb, padX, padY), [findings, vb, padX, padY])
 
-      const widthCss = zoomMode === '150%' ? '150%' : zoomMode === '100%' ? `${Math.max(320, Math.round(vb.width * 1.333))}px` : '100%'
+      const widthCss = zoomMode === '150%' ? '150%' : zoomMode === '100%' ? `${Math.max(340, Math.round(totalW * 1.333))}px` : '100%'
 
       const overlayShapes = []
       if (showOverlays) {
-        pins.forEach(({ finding: f, index: num, pin, radius: r }) => {
+        pins.forEach(({ finding: f, index: num, pin, anchor, radius: r }) => {
           const isTarget = spotlightId === f.id
           const dimmed = Boolean(spotlightId) && !isTarget
           const color = overlayStrokeColor(f.rule)
-          const strokeWidth = Math.max(0.75, vb.width * (isTarget ? 0.0052 : 0.003))
+          const strokeWidth = Math.max(0.65, vb.width * (isTarget ? 0.0044 : 0.0024))
           const boxes = []
           if (f.bbox) boxes.push(f.bbox)
           if (f.relatedBbox) boxes.push(f.relatedBbox)
@@ -912,25 +1029,26 @@ window.__ModuleLoader__.load({
               width: Math.max(box.width, 4),
               height: Math.max(box.height, 4),
               rx: 1.5,
-              fill: isTarget ? `${color}2b` : `${color}12`,
+              fill: isTarget ? `${color}22` : `${color}0b`,
               stroke: color,
+              strokeOpacity: isTarget ? 0.92 : 0.58,
               strokeWidth,
-              strokeDasharray: isTarget ? undefined : `${strokeWidth * 2.6} ${strokeWidth * 1.8}`,
+              strokeDasharray: isTarget ? undefined : `${strokeWidth * 2.8} ${strokeWidth * 2.0}`,
               style: { pointerEvents: 'none' },
             }))
           })
 
-          if (pin && f.bbox) {
-            // Subtle leader line connecting pin to bbox corner
+          if (pin && anchor) {
             groupChildren.push(h('line', {
               key: `${f.id}-leader`,
               x1: pin.cx,
               y1: pin.cy,
-              x2: Math.max(f.bbox.x, Math.min(f.bbox.x + f.bbox.width, pin.cx)),
-              y2: Math.max(f.bbox.y, Math.min(f.bbox.y + f.bbox.height, pin.cy)),
+              x2: anchor.x,
+              y2: anchor.y,
               stroke: color,
-              strokeWidth: Math.max(0.55, strokeWidth * 0.7),
-              strokeOpacity: 0.75,
+              strokeWidth: Math.max(0.6, strokeWidth * 0.8),
+              strokeOpacity: isTarget ? 0.9 : 0.65,
+              strokeDasharray: isTarget ? undefined : '2 1.5',
               style: { pointerEvents: 'none' },
             }))
             if (isTarget) {
@@ -938,10 +1056,10 @@ window.__ModuleLoader__.load({
                 key: `${f.id}-halo`,
                 cx: pin.cx,
                 cy: pin.cy,
-                r: r * 1.52,
-                fill: `${color}2e`,
+                r: r * 1.48,
+                fill: `${color}2a`,
                 stroke: color,
-                strokeWidth: Math.max(0.6, strokeWidth * 0.65),
+                strokeWidth: Math.max(0.6, strokeWidth * 0.7),
                 style: { pointerEvents: 'none' },
               }))
             }
@@ -949,7 +1067,7 @@ window.__ModuleLoader__.load({
               key: `${f.id}-dot`,
               cx: pin.cx,
               cy: pin.cy,
-              r: isTarget ? r * 1.12 : r,
+              r: isTarget ? r * 1.1 : r,
               fill: color,
               stroke: '#ffffff',
               strokeWidth: Math.max(1.1, r * 0.24),
@@ -960,7 +1078,7 @@ window.__ModuleLoader__.load({
               y: pin.cy + 0.3,
               textAnchor: 'middle',
               dominantBaseline: 'central',
-              fontSize: Math.max(6, r * 1.18),
+              fontSize: Math.max(6, r * 1.15),
               fontWeight: 700,
               fill: '#ffffff',
               fontFamily: FONT_MONO,
@@ -973,7 +1091,7 @@ window.__ModuleLoader__.load({
             className: 'scifig-pin',
             'data-finding-pin': String(num),
             'data-finding-id': f.id,
-            opacity: dimmed ? 0.22 : 1,
+            opacity: dimmed ? 0.75 : 1,
             onMouseEnter: () => onHoverFinding(f.id),
             onMouseLeave: () => onHoverFinding(''),
             onClick: () => onToggleFinding(f.id),
@@ -1010,13 +1128,18 @@ window.__ModuleLoader__.load({
               src,
               alt: path,
               style: {
-                position: 'absolute', inset: 0, width: '100%', height: '100%',
-                objectFit: 'contain', display: 'block',
+                position: 'absolute',
+                left: `${(padX / totalW) * 100}%`,
+                top: `${(padY / totalH) * 100}%`,
+                width: `${(vb.width / totalW) * 100}%`,
+                height: `${(vb.height / totalH) * 100}%`,
+                objectFit: 'contain',
+                display: 'block',
               },
             }),
             showOverlays
               ? h('svg', {
-                  viewBox: `${vb.x} ${vb.y} ${vb.width} ${vb.height}`,
+                  viewBox: `${vb.x - padX} ${vb.y - padY} ${totalW} ${totalH}`,
                   preserveAspectRatio: 'xMidYMid meet',
                   'data-testid': 'scifig-audit-overlay',
                   style: {
@@ -1030,15 +1153,19 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function FiguresTab() {
-      const list = useEndpoint('/api/scifig/figures')
+    function FiguresTab(props) {
+      const workspaceId = props.workspaceId
+      const [presetId, setPresetId] = useState('nature')
+      const preset = JOURNAL_PRESETS.find((p) => p.id === presetId) || JOURNAL_PRESETS[0]
+
+      const presetQuery = `minFontPt=${encodeURIComponent(preset.minFontPt)}&minStrokePt=${encodeURIComponent(preset.minStrokePt)}&targetWidthMm=${encodeURIComponent(preset.singleMm)}`
+      const list = useEndpoint(withWorkspace(`/api/scifig/figures?${presetQuery}`, workspaceId))
       const [selectedPath, setSelectedPath] = useState('')
       const [showOverlays, setShowOverlays] = useState(true)
       const [activeFindingId, setActiveFindingId] = useState('')
       const [hoveredFindingId, setHoveredFindingId] = useState('')
       const [zoomMode, setZoomMode] = useState('fit')
       const [backdropMode, setBackdropMode] = useState('paper')
-      const [presetId, setPresetId] = useState('nature')
       const [previewVersion, setPreviewVersion] = useState(1)
       const [showCompose, setShowCompose] = useState(false)
       const [composeSelection, setComposeSelection] = useState([])
@@ -1051,7 +1178,6 @@ window.__ModuleLoader__.load({
       const [composeErr, setComposeErr] = useState('')
 
       const figures = (list.data && list.data.figures) || []
-      const preset = JOURNAL_PRESETS.find((p) => p.id === presetId) || JOURNAL_PRESETS[0]
       const spotlightId = hoveredFindingId || activeFindingId
 
       useEffect(() => {
@@ -1070,9 +1196,13 @@ window.__ModuleLoader__.load({
         setPresetId(p.id)
         setComposeLabelStyle(p.labelStyle)
         setComposeWidthMm(String(p.doubleMm))
+        setActiveFindingId('')
+        setHoveredFindingId('')
       }
 
-      const auditUrl = selectedPath ? `/api/scifig/audit?path=${encodeURIComponent(selectedPath)}` : null
+      const auditUrl = selectedPath
+        ? withWorkspace(`/api/scifig/audit?path=${encodeURIComponent(selectedPath)}&${presetQuery}`, workspaceId)
+        : null
       const auditRes = useEndpoint(auditUrl)
 
       const toggleComposeItem = (path) => {
@@ -1089,7 +1219,7 @@ window.__ModuleLoader__.load({
         setComposeMsg('')
         try {
           const widthNum = Number(composeWidthMm)
-          const res = await postJson('/api/scifig/compose', {
+          const res = await postJson(withWorkspace('/api/scifig/compose', workspaceId), {
             panels: composeSelection,
             output: composeOutput.trim(),
             layout: composeLayout,
@@ -1114,9 +1244,10 @@ window.__ModuleLoader__.load({
       const audit = auditRes.data
       const widthMmObserved = audit ? Number((audit.widthPt * 25.4 / 72).toFixed(1)) : undefined
       const fontMeetsPreset = audit && audit.minFontPtObserved !== undefined ? audit.minFontPtObserved >= preset.minFontPt : true
+      const strokeMeetsPreset = audit && audit.minStrokePtObserved !== undefined ? audit.minStrokePtObserved >= preset.minStrokePt : true
+      const presetCompliant = fontMeetsPreset && strokeMeetsPreset
 
       return h('div', null,
-        // Top Toolbar + Journal Preset Pill Bar
         h('div', { style: S.toolbar },
           h('span', { style: { fontWeight: 650 } }, `工作区 SVG 图件（${figures.length}）`),
           h('div', {
@@ -1151,7 +1282,6 @@ window.__ModuleLoader__.load({
           ),
         ),
 
-        // Preset spec target strip
         h('div', {
           style: {
             display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
@@ -1165,10 +1295,12 @@ window.__ModuleLoader__.load({
           h('span', { className: 'scifig-tabular', style: S.code }, `单栏 ${preset.singleMm}mm · 双栏 ${preset.doubleMm}mm`),
           h('span', { className: 'scifig-tabular', style: S.code }, `最小字号 ≥${preset.minFontPt}pt · 线宽 ≥${preset.minStrokePt}pt · 角标 ${preset.panelTag}`),
           audit
-            ? h('span', { style: { ...S.pill(fontMeetsPreset ? 'pass' : 'warn'), marginLeft: 'auto' } },
-                fontMeetsPreset
-                  ? `当前图宽 ${widthMmObserved}mm · 字号达标`
-                  : `当前图宽 ${widthMmObserved}mm · 最小字号 ${audit.minFontPtObserved}pt < ${preset.minFontPt}pt`)
+            ? h('span', { style: { ...S.pill(presetCompliant ? 'pass' : 'warn'), marginLeft: 'auto' } },
+                !fontMeetsPreset
+                  ? `当前图宽 ${widthMmObserved}mm · 最小字号 ${audit.minFontPtObserved}pt < ${preset.minFontPt}pt`
+                  : !strokeMeetsPreset
+                    ? `当前图宽 ${widthMmObserved}mm · 最细线宽 ${audit.minStrokePtObserved}pt < ${preset.minStrokePt}pt`
+                    : `当前图宽 ${widthMmObserved}mm · 字号与线宽达标`)
             : null,
         ),
 
@@ -1192,6 +1324,7 @@ window.__ModuleLoader__.load({
                       type: 'checkbox',
                       checked,
                       onChange: () => toggleComposeItem(fig.path),
+                      style: { accentColor: BRAND },
                     }),
                     checked ? h('strong', null, `[${String.fromCharCode(97 + idx)}]`) : null,
                     fig.path,
@@ -1243,7 +1376,6 @@ window.__ModuleLoader__.load({
         figures.length === 0
           ? h(Empty, null, '当前工作区暂无 .svg 图件。运行绘图脚本生成 SVG 后点击刷新，即可进行重叠/越界/字号/细线质检。')
           : h('div', null,
-              // File selector bar
               h('div', { style: { display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 12 } },
                 ...figures.map((fig) => {
                   const selected = fig.path === selectedPath
@@ -1268,12 +1400,10 @@ window.__ModuleLoader__.load({
 
               audit
                 ? h('div', { className: 'scifig-audit-layout' },
-                    // Left column: Canvas Controls + SVG Paper/Grid Preview with Numbered Callout Pins
                     h('div', null,
                       h('div', { style: { ...S.toolbar, marginBottom: 8 } },
                         h('span', { style: S.pill(audit.status) }, `${String(audit.status).toUpperCase()} · ${audit.score}/100`),
                         h('span', { className: 'scifig-tabular', style: S.code }, `${audit.widthPt}×${audit.heightPt} pt`),
-                        // Zoom segmented control
                         h('div', { role: 'group', 'aria-label': '画布缩放', style: { ...S.segTrack, marginLeft: 'auto' } },
                           ...['fit', '100%', '150%'].map((z) => h('button', {
                             key: z,
@@ -1282,18 +1412,23 @@ window.__ModuleLoader__.load({
                             onClick: () => setZoomMode(z),
                             style: S.segBtn(zoomMode === z),
                           }, z === 'fit' ? '适应' : z))),
-                        // Backdrop toggle
                         h('div', { role: 'group', 'aria-label': '画布底衬', style: S.segTrack },
                           h('button', { type: 'button', 'aria-pressed': backdropMode === 'paper', onClick: () => setBackdropMode('paper'), style: S.segBtn(backdropMode === 'paper') }, '白纸'),
                           h('button', { type: 'button', 'aria-pressed': backdropMode === 'grid', onClick: () => setBackdropMode('grid'), style: S.segBtn(backdropMode === 'grid') }, '网格'),
                         ),
                         h('label', { style: { ...S.hint, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' } },
-                          h('input', { type: 'checkbox', checked: showOverlays, onChange: (e) => setShowOverlays(e.target.checked) }),
+                          h('input', {
+                            type: 'checkbox',
+                            checked: showOverlays,
+                            onChange: (e) => setShowOverlays(e.target.checked),
+                            style: { accentColor: BRAND },
+                          }),
                           '编号标注',
                         ),
                       ),
                       h(FigureAuditPreview, {
                         path: selectedPath,
+                        workspaceId,
                         audit,
                         showOverlays,
                         spotlightId,
@@ -1305,7 +1440,6 @@ window.__ModuleLoader__.load({
                       }),
                     ),
 
-                    // Right column: Metrics + Bidirectional Spotlight Issue Cards
                     h('div', null,
                       h('div', { style: { ...S.card, display: 'flex', gap: 14, flexWrap: 'wrap', padding: '10px 13px', marginBottom: 10 } },
                         h(Stat, { value: audit.errorCount, label: '错误', color: audit.errorCount > 0 ? 'var(--dsw-alias-state-error-primary, #dc2626)' : undefined }),
@@ -1322,7 +1456,7 @@ window.__ModuleLoader__.load({
                             },
                           },
                             h('div', { style: { fontWeight: 650, color: 'var(--dsw-alias-state-success-primary, #059669)', marginBottom: 3 } }, '质检通过'),
-                            h('div', { style: S.hint }, '未检出文字重叠、越界、字号过小、缺失坐标轴或细线问题。'),
+                            h('div', { style: S.hint }, `已按 ${preset.label} 阈值（字号 ≥${preset.minFontPt}pt、线宽 ≥${preset.minStrokePt}pt）完成检验，未发现排版缺陷。`),
                           )
                         : h('div', null,
                             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 } },
@@ -1353,7 +1487,7 @@ window.__ModuleLoader__.load({
                                 style: {
                                   ...S.card,
                                   cursor: 'pointer',
-                                  opacity: dimmed ? 0.52 : 1,
+                                  opacity: dimmed ? 0.75 : 1,
                                   borderTop: `1px solid ${isTarget ? color : 'var(--dsw-alias-border-l1, rgba(128,128,128,.22))'}`,
                                   borderRight: `1px solid ${isTarget ? color : 'var(--dsw-alias-border-l1, rgba(128,128,128,.22))'}`,
                                   borderBottom: `1px solid ${isTarget ? color : 'var(--dsw-alias-border-l1, rgba(128,128,128,.22))'}`,
@@ -1402,7 +1536,7 @@ window.__ModuleLoader__.load({
       const [journal, setJournal] = useState('nature')
       const [palette, setPalette] = useState('okabe-ito')
       const [columnMode, setColumnMode] = useState('single')
-      const [copied, setCopied] = useState(false)
+      const [copiedKey, flashCopied] = useFlashState(1400)
 
       const paletteUrl = useMemo(
         () => `/api/scifig/palettes?journal=${encodeURIComponent(journal)}&palette=${encodeURIComponent(palette)}&columnMode=${encodeURIComponent(columnMode)}`,
@@ -1449,10 +1583,10 @@ window.__ModuleLoader__.load({
                   className: 'scifig-btn-primary',
                   onClick: async () => {
                     const ok = await copyText(selected.matplotlibSnippet)
-                    if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1400) }
+                    if (ok) flashCopied('rc')
                   },
                   style: { ...S.btnPrimary, marginLeft: 'auto' },
-                }, copied ? '✓ 已复制 rcParams' : '复制 rcParams'),
+                }, copiedKey === 'rc' ? '✓ 已复制 rcParams' : '复制 rcParams'),
               ),
               h('div', { className: 'scifig-tabular', style: { ...S.hint, marginBottom: 8 } },
                 `版宽：${selected.journal.selectedWidthMm} mm（${selected.journal.selectedWidthIn} in） · 最小字号 ${selected.journal.minFontPt}pt · 坐标轴 ${selected.journal.axesLineWidthPt}pt · 面板标号 ${selected.journal.panelLabelFormat}`),
@@ -1507,6 +1641,37 @@ window.__ModuleLoader__.load({
 
     function SciFigPanel() {
       const [tab, setTab] = useState(initialTab)
+      const [workspaces, setWorkspaces] = useState([])
+      const [workspaceId, setWorkspaceId] = useState('')
+      const [envTick, setEnvTick] = useState(0)
+      const [envState, setEnvState] = useState({ status: 'loading', data: undefined, error: '' })
+
+      useEffect(() => {
+        let alive = true
+        api('/api/scifig/workspaces')
+          .then((res) => {
+            if (!alive) return
+            const list = Array.isArray(res && res.workspaces) ? res.workspaces : []
+            setWorkspaces(list)
+            if (list.length > 0) setWorkspaceId((cur) => (cur && list.some((w) => w.id === cur) ? cur : list[0].id))
+          })
+          .catch(() => undefined)
+        return () => { alive = false }
+      }, [])
+
+      // Cached EnvTab probe in parent state so tab switches never re-spawn subprocesses.
+      useEffect(() => {
+        let alive = true
+        setEnvState((prev) => ({ ...prev, status: 'loading' }))
+        api(withWorkspace('/api/scifig/env', workspaceId))
+          .then((data) => { if (alive) setEnvState({ status: 'ready', data, error: '' }) })
+          .catch((error) => { if (alive) setEnvState({ status: 'failed', data: undefined, error: String(error && error.message ? error.message : error) }) })
+        return () => { alive = false }
+      }, [workspaceId, envTick])
+
+      const reloadEnv = useCallback(() => setEnvTick((t) => t + 1), [])
+      const activeWs = workspaces.find((w) => w.id === workspaceId)
+
       return h('div', { className: 'scifig-root', style: S.wrap },
         h('style', { 'data-scifig-styles': '' }, SCOPED_CSS),
         h('div', { style: S.head },
@@ -1515,16 +1680,29 @@ window.__ModuleLoader__.load({
             h('span', null, 'SciFig 科研绘图'),
             h('span', { style: S.badgeMuted }, '科绘'),
           ),
-          h('div', { style: S.tabs }, ...TABS.map((item) => h('button', {
-            key: item.id,
-            onClick: () => setTab(item.id),
-            style: item.id === tab ? { ...S.tab, ...S.tabOn } : S.tab,
-          }, item.label))),
+          workspaces.length > 1
+            ? h('select', {
+                className: 'scifig-select',
+                'aria-label': '切换工作区',
+                title: activeWs ? activeWs.path : '',
+                value: workspaceId,
+                onChange: (e) => setWorkspaceId(e.target.value),
+                style: { ...S.select, maxWidth: 200, padding: '3px 8px', fontSize: 11.5 },
+              }, ...workspaces.map((w) => h('option', { key: w.id, value: w.id }, w.name || w.path)))
+            : null,
+          h('div', { role: 'tablist', 'aria-label': 'SciFig 功能页签', style: S.tabs },
+            ...TABS.map((item) => h('button', {
+              key: item.id,
+              role: 'tab',
+              'aria-selected': item.id === tab,
+              onClick: () => setTab(item.id),
+              style: item.id === tab ? { ...S.tab, ...S.tabOn } : S.tab,
+            }, item.label))),
         ),
         h('div', { style: S.body },
-          tab === 'env' ? h(EnvTab, null) : null,
-          tab === 'data' ? h(DataTab, null) : null,
-          tab === 'figures' ? h(FiguresTab, null) : null,
+          tab === 'env' ? h(EnvTab, { envState, onReload: reloadEnv }) : null,
+          tab === 'data' ? h(DataTab, { workspaceId }) : null,
+          tab === 'figures' ? h(FiguresTab, { workspaceId }) : null,
           tab === 'skills' ? h(SkillsTab, null) : null,
         ),
       )

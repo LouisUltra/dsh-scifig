@@ -29,6 +29,19 @@ export interface CategoricalLevel {
   readonly count: number
 }
 
+export interface GroupSummaryEntry {
+  readonly group: string
+  readonly count: number
+  readonly mean: number
+  readonly sd: number
+}
+
+export interface GroupSummary {
+  readonly groupColumn: string
+  readonly valueColumn: string
+  readonly entries: readonly GroupSummaryEntry[]
+}
+
 export interface ColumnProfile {
   readonly name: string
   readonly type: ColumnType
@@ -50,6 +63,7 @@ export interface DatasetProfile {
   readonly candidateX: readonly string[]
   readonly candidateY: readonly string[]
   readonly recommendedCharts: readonly string[]
+  readonly groupSummary?: GroupSummary
   readonly previewRows: readonly Record<string, string>[]
 }
 
@@ -481,6 +495,43 @@ export function profileDatasetContent(content: string, options: ProfileOptions =
     recommendedCharts.push('histogram / ECDF / kernel density distribution')
   }
 
+  // Exact full-dataset group means across all rows (never truncated to previewRows).
+  let groupSummary: GroupSummary | undefined
+  const groupColName = candidateGroups[0]
+  const valueColName = candidateY[0] ?? columns.find(c => c.type === 'numeric' || c.type === 'integer')?.name
+  if (groupColName !== undefined && valueColName !== undefined) {
+    const buckets = new Map<string, number[]>()
+    for (const rec of records) {
+      const rawGroup = rec[groupColName] ?? ''
+      const rawVal = rec[valueColName] ?? ''
+      if (isMissingValue(rawGroup) || isMissingValue(rawVal)) continue
+      const num = parseFiniteNumber(rawVal)
+      if (num === undefined) continue
+      const gKey = rawGroup.trim()
+      const arr = buckets.get(gKey)
+      if (arr !== undefined) arr.push(num)
+      else buckets.set(gKey, [num])
+    }
+    if (buckets.size >= 2) {
+      const entries: GroupSummaryEntry[] = [...buckets.entries()]
+        .slice(0, 12)
+        .map(([group, vals]) => {
+          const stats = computeNumericStats(vals)
+          return {
+            group,
+            count: vals.length,
+            mean: stats.mean,
+            sd: stats.sd,
+          }
+        })
+      groupSummary = {
+        groupColumn: groupColName,
+        valueColumn: valueColName,
+        entries,
+      }
+    }
+  }
+
   return {
     format,
     rowCount,
@@ -491,6 +542,7 @@ export function profileDatasetContent(content: string, options: ProfileOptions =
     candidateX,
     candidateY,
     recommendedCharts,
+    ...(groupSummary !== undefined ? { groupSummary } : {}),
     previewRows: records.slice(0, previewLimit),
   }
 }

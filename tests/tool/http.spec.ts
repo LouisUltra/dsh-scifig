@@ -100,9 +100,10 @@ describe('SciFig HTTP routes', () => {
     expect(registerHttp({ workspace: () => '/tmp' }, {})).toBe(false)
   })
 
-  it('registers all 9 /api/scifig/* routes with explicit buffered requestBody', async () => {
+  it('registers all 10 /api/scifig/* routes with explicit buffered requestBody and returns 400 when no workspace exists', async () => {
     const routes = mount(await makeWorkspace())
     const expected = [
+      '/api/scifig/workspaces',
       '/api/scifig/env',
       '/api/scifig/datasets',
       '/api/scifig/dataset',
@@ -118,6 +119,14 @@ describe('SciFig HTTP routes', () => {
       expect(route, path).toBeDefined()
       expect(route?.requestBody, `${path} buffered`).toBe('buffered')
     }
+
+    const noWsRoutes = new Map<string, Registered>()
+    registerHttp({ workspace: () => undefined, workspaces: () => [] }, {
+      fetch: { register: (r: Registered) => { noWsRoutes.set(r.path, r) } },
+    })
+    expect((await callJson(noWsRoutes, '/api/scifig/datasets')).status).toBe(400)
+    expect((await callJson(noWsRoutes, '/api/scifig/figures')).status).toBe(400)
+    expect((await callJson(noWsRoutes, '/api/scifig/workspaces')).body.workspaces).toEqual([])
   })
 
   it('probes environment via runtime-configured python resolver', async () => {
@@ -171,6 +180,11 @@ describe('SciFig HTTP routes', () => {
     expect(audit.status).toBe(200)
     expect(audit.body.status).toBe('pass')
     expect(audit.body.textCount).toBeGreaterThan(5)
+
+    // Preset minFontPt threshold re-audits accurately (panel_a has 7pt ticks, fails >= 9pt threshold)
+    const strictAudit = await callJson(routes, '/api/scifig/audit', '?path=panel_a.svg&minFontPt=9')
+    expect(strictAudit.status).toBe(200)
+    expect(strictAudit.body.findings.some((f: { rule: string }) => f.rule === 'font-size-too-small')).toBe(true)
 
     const rawRoute = routes.get('/api/scifig/figure-raw')!
     const rawRes = await rawRoute.fetch(new Request('http://localhost/api/scifig/figure-raw?path=panel_a.svg'))

@@ -95,11 +95,19 @@ describe('probeSciFigEnvironment', () => {
     }
   }, 30_000)
 
-  it('marks python packages missing when given a nonexistent python executable', async () => {
-    const summary = await probeSciFigEnvironment({ pythonExecutable: '/nonexistent/scifig-missing-python' })
-    expect(summary.plottingReady).toBe(false)
+  it('marks python packages missing when given a nonexistent python executable and emits OS-executable copyCommands', async () => {
+    const mac = await probeSciFigEnvironment({ pythonExecutable: '/nonexistent/scifig-missing-python', platform: 'darwin' })
+    expect(mac.plottingReady).toBe(false)
     for (const id of ['python', 'matplotlib', 'numpy', 'scipy', 'pymupdf']) {
-      expect(summary.rows.find(r => r.id === id)?.state).toBe('missing')
+      const row = mac.rows.find(r => r.id === id)!
+      expect(row.state).toBe('missing')
+      expect(row.copyCommand).toBeTruthy()
+      expect(row.copyCommand).not.toMatch(/macOS:|Linux:|Windows:|；/)
     }
-  }, 15_000)
+    expect(mac.rows.find(r => r.id === 'python')?.copyCommand).toBe('brew install python3')
+    expect(mac.rows.find(r => r.id === 'matplotlib')?.copyCommand).toContain('.venv/bin/pip install')
+
+    const win = await probeSciFigEnvironment({ pythonExecutable: '/nonexistent/scifig-missing-python', platform: 'win32' })
+    expect(win.rows.find(r => r.id === 'matplotlib')?.copyCommand).toContain('.venv\\Scripts\\pip install')
+  }, 20_000)
 })
